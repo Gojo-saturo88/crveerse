@@ -1,0 +1,227 @@
+import { useState } from 'react';
+import { ArrowLeft, Box, Check, Layers } from 'lucide-react';
+import type { VehicleRecord } from '../types/car';
+
+interface VehicleDetailViewProps {
+  vehicle: VehicleRecord;
+  onBack: () => void;
+  onExplore3D: (vehicle: VehicleRecord) => void;
+}
+
+export function VehicleDetailView({
+  vehicle,
+  onBack,
+  onExplore3D,
+}: VehicleDetailViewProps) {
+  const [activeImage, setActiveImage] = useState(vehicle.heroImage);
+  const [selectedFinishId, setSelectedFinishId] = useState(vehicle.defaultFinishId);
+
+  const selectedFinish =
+    vehicle.availableFinishes.find((f) => f.id === selectedFinishId) ??
+    vehicle.availableFinishes[0];
+
+  return (
+    <main className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8 sm:py-12">
+      {/* Breadcrumb back action */}
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-8 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        <span>Back to Showroom</span>
+      </button>
+
+      {/* Primary split layout: Gallery left, Contiguous specification & 3D CTA right */}
+      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/10 bg-[#0d0f14]">
+            <img
+              src={activeImage}
+              alt={`${vehicle.brand} ${vehicle.name}`}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
+            <button
+              type="button"
+              onClick={() => onExplore3D(vehicle)}
+              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg bg-[#0d0f14]/92 px-4 py-2.5 text-xs font-semibold text-white border border-white/20 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+            >
+              <Box className="h-4 w-4" />
+              <span>Launch Interactive 3D</span>
+            </button>
+          </div>
+
+          {vehicle.galleryImages.length > 1 && (
+            <div className="grid grid-cols-4 gap-3">
+              {vehicle.galleryImages.map((src, i) => (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => setActiveImage(src)}
+                  className={`relative aspect-[16/10] overflow-hidden rounded-lg border transition-colors ${
+                    activeImage === src
+                      ? 'border-[#FF6B00]'
+                      : 'border-white/10 opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={src}
+                    alt={`${vehicle.name} view ${i + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Contiguous vehicle summary & action panel */}
+        <div className="space-y-6 lg:col-span-5">
+          <div>
+            <div className="flex items-center gap-2 text-xs text-white/55">
+              <span>{vehicle.year}</span>
+              <span aria-hidden="true">·</span>
+              <span>{vehicle.bodyStyle}</span>
+              <span aria-hidden="true">·</span>
+              <span>{vehicle.drivetrain}</span>
+            </div>
+            <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight text-white [text-wrap:balance]">
+              {vehicle.brand} {vehicle.name}
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-white/70">
+              {vehicle.summary}
+            </p>
+          </div>
+
+          <div className="flex items-baseline justify-between border-y border-white/10 py-4">
+            <span className="text-xs text-white/50">Starting Configuration</span>
+            <span className="font-mono-tech text-2xl font-semibold text-white">
+              {vehicle.priceFormatted}
+            </span>
+          </div>
+
+          {/* Paint Finish Selector Preview */}
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-white/55">Factory Exterior Finish</span>
+              <span className="text-white/90">{selectedFinish.name}</span>
+            </div>
+            <div className="mt-3 flex items-center gap-2.5">
+              {vehicle.availableFinishes.map((swatch) => {
+                const isSelected = swatch.id === selectedFinishId;
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    title={swatch.name}
+                    aria-label={swatch.name}
+                    onClick={() => setSelectedFinishId(swatch.id)}
+                    style={{ backgroundColor: swatch.hex }}
+                    className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform ${
+                      isSelected
+                        ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/40'
+                        : 'border-white/25 hover:scale-105'
+                    }`}
+                  >
+                    {isSelected && <Check className="h-3.5 w-3.5 text-white drop-shadow" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Primary Explore in 3D CTA */}
+          <div className="space-y-3 pt-1">
+            <button
+              type="button"
+              onClick={() => onExplore3D(vehicle)}
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#FF6B00] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
+            >
+              <Box className="h-4 w-4" />
+              <span>Explore in 3D</span>
+            </button>
+            <div className="flex items-center justify-between text-xs text-white/50">
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-[#00F0FF]" />
+                {vehicle.model3d.supportsMeshRaycasting
+                  ? 'Full 32-component mesh raycasting'
+                  : 'Calibrated hotspot fallback mode'}
+              </span>
+              <span>GLB/GLTF import ready</span>
+            </div>
+          </div>
+
+          {/* Key Metric Strip */}
+          <div className="grid grid-cols-2 gap-4 border-t border-white/10 pt-5 sm:grid-cols-4 lg:grid-cols-2">
+            <div>
+              <div className="text-xs text-white/45">Output</div>
+              <div className="font-mono-tech mt-0.5 text-lg font-medium text-white">
+                {vehicle.keyStats.power}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-white/45">0–100 km/h</div>
+              <div className="font-mono-tech mt-0.5 text-lg font-medium text-white">
+                {vehicle.keyStats.zeroToHundred}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-white/45">Top Speed</div>
+              <div className="font-mono-tech mt-0.5 text-lg font-medium text-white">
+                {vehicle.keyStats.topSpeed}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-white/45">Weight</div>
+              <div className="font-mono-tech mt-0.5 text-lg font-medium text-white">
+                {vehicle.keyStats.curbWeight}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Engineering Highlights */}
+      <section className="mt-16 border-t border-white/10 pt-12">
+        <h2 className="font-display text-2xl font-semibold tracking-tight text-white">
+          Engineering Architecture
+        </h2>
+        <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
+          {vehicle.engineeringHighlights.map((item, idx) => (
+            <div key={item.title} className="space-y-2 border-t border-white/12 pt-5">
+              <div className="font-mono-tech text-xs text-white/40">0{idx + 1}.</div>
+              <h3 className="font-display text-lg font-medium text-white">{item.title}</h3>
+              <p className="text-sm leading-relaxed text-white/65">{item.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Known Technical Specifications Table */}
+      <section className="mt-16 border-t border-white/10 pt-12">
+        <h2 className="font-display text-2xl font-semibold tracking-tight text-white">
+          Technical Specifications
+        </h2>
+        <p className="mt-1 text-sm text-white/55">
+          Only verified figures published for the {vehicle.name} are listed below.
+        </p>
+        <dl className="mt-6 grid grid-cols-1 divide-y divide-white/8 border-y border-white/10 md:grid-cols-2 md:gap-x-12">
+          {vehicle.detailedSpecs.map((spec) => (
+            <div
+              key={spec.label}
+              className="flex items-center justify-between gap-4 py-3.5 text-sm"
+            >
+              <dt className="text-white/55">{spec.label}</dt>
+              <dd className="font-mono-tech text-right font-medium text-white">
+                {spec.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </main>
+  );
+}

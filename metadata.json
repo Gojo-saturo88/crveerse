@@ -1,0 +1,6 @@
+{
+  "name": "CARVERSE",
+  "description": "Automotive showcase and interactive 3D vehicle explorer with real-time raycasted component inspection, cutaway engineering views, and GLB/GLTF model support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
