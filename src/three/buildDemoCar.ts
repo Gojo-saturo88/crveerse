@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { ComponentId, PaintFinish, PartVisibilityState } from '../types/car';
+import type {
+  ComponentId,
+  PaintFinish,
+  PartVisibilityState,
+  WheelStyleType,
+} from '../types/car';
 import type { ProceduralTexturePack } from './proceduralTextures';
 
 export interface ExplodeEntry {
@@ -20,6 +25,12 @@ export interface BuiltCarRig {
   glassMaterial: THREE.MeshPhysicalMaterial;
   /** Paint material (shared instance for crisp color/metalness updates) */
   paintMaterial: THREE.MeshPhysicalMaterial;
+  /** Interior upholstery material (shared across seats, dashboard, steering wheel) */
+  interiorMaterial: THREE.MeshPhysicalMaterial;
+  /** Rear swan-neck wing group for live spoiler toggle */
+  spoilerGroup: THREE.Group;
+  /** Swap wheel rim design live without rebuilding geometry */
+  setWheelStyle: (style: WheelStyleType) => void;
   /** Pivot groups for opening hood & doors */
   bonnetPivot: THREE.Group;
   engineCoverPivot: THREE.Group;
@@ -102,6 +113,11 @@ export function buildDemoCar(
     engine: [],
     braking: [],
     interior: [],
+  };
+  const wheelStyleGroups: Record<WheelStyleType, THREE.Group[]> = {
+    'y-spoke': [],
+    'aero-disc': [],
+    'split-5': [],
   };
 
   const disposableGeos: THREE.BufferGeometry[] = [];
@@ -795,6 +811,7 @@ export function buildDemoCar(
     hub.position.x = wc.side * (wc.width * 0.34);
     wheelGroup.add(hub);
 
+    const ySpokeGroup = new THREE.Group();
     for (let s = 0; s < 5; s++) {
       const baseAngle = (s / 5) * Math.PI * 2;
       for (const fork of [-0.17, 0.17]) {
@@ -808,9 +825,60 @@ export function buildDemoCar(
           Math.sin(ang) * dist
         );
         spoke.rotation.x = ang;
-        wheelGroup.add(spoke);
+        ySpokeGroup.add(spoke);
       }
     }
+    wheelGroup.add(ySpokeGroup);
+    wheelStyleGroups['y-spoke'].push(ySpokeGroup);
+
+    const aeroDiscGroup = new THREE.Group();
+    aeroDiscGroup.visible = false;
+    const discFaceGeo = trackGeo(new THREE.CylinderGeometry(wc.innerR - 0.014, wc.innerR - 0.014, 0.022, 32));
+    discFaceGeo.rotateZ(Math.PI / 2);
+    const discFace = registerMesh(new THREE.Mesh(discFaceGeo, carbonMat), 'wheels');
+    discFace.position.x = wc.side * (wc.width * 0.36);
+    aeroDiscGroup.add(discFace);
+    const aeroRingGeo = trackGeo(new THREE.TorusGeometry(wc.innerR * 0.62, 0.014, 10, 28));
+    aeroRingGeo.rotateY(Math.PI / 2);
+    const aeroRing = registerMesh(new THREE.Mesh(aeroRingGeo, machinedAlloyMat), 'wheels');
+    aeroRing.position.x = wc.side * (wc.width * 0.38);
+    aeroDiscGroup.add(aeroRing);
+    for (let v = 0; v < 8; v++) {
+      const ang = (v / 8) * Math.PI * 2;
+      const vaneGeo = trackGeo(new THREE.BoxGeometry(0.018, wc.innerR * 0.52, 0.028));
+      const vane = registerMesh(new THREE.Mesh(vaneGeo, alloyMat), 'wheels');
+      vane.position.set(
+        wc.side * (wc.width * 0.375),
+        Math.cos(ang) * (wc.innerR * 0.54),
+        Math.sin(ang) * (wc.innerR * 0.54)
+      );
+      vane.rotation.x = ang + 0.32;
+      aeroDiscGroup.add(vane);
+    }
+    wheelGroup.add(aeroDiscGroup);
+    wheelStyleGroups['aero-disc'].push(aeroDiscGroup);
+
+    const splitFiveGroup = new THREE.Group();
+    splitFiveGroup.visible = false;
+    for (let s = 0; s < 5; s++) {
+      const baseAngle = (s / 5) * Math.PI * 2;
+      for (const offset of [-0.045, 0.045]) {
+        const spokeGeo = trackGeo(new THREE.BoxGeometry(0.032, wc.innerR - 0.03, 0.022));
+        const spoke = registerMesh(new THREE.Mesh(spokeGeo, machinedAlloyMat), 'wheels');
+        const ang = baseAngle + offset;
+        const dist = wc.innerR * 0.5;
+        spoke.position.set(
+          wc.side * (wc.width * 0.36),
+          Math.cos(ang) * dist,
+          Math.sin(ang) * dist
+        );
+        spoke.rotation.x = ang;
+        splitFiveGroup.add(spoke);
+      }
+    }
+    wheelGroup.add(splitFiveGroup);
+    wheelStyleGroups['split-5'].push(splitFiveGroup);
+
     registerExplode(wheelGroup, [wc.side * 1.02, 0, wc.z > 0 ? 0.14 : -0.14], 'exterior');
 
     // Separate Brake Disc Group
@@ -1097,6 +1165,16 @@ export function buildDemoCar(
     cutawayMaterials,
     glassMaterial,
     paintMaterial,
+    interiorMaterial: alcantaraMat,
+    spoilerGroup,
+    setWheelStyle: (style: WheelStyleType) => {
+      (Object.keys(wheelStyleGroups) as WheelStyleType[]).forEach((key) => {
+        const show = key === style;
+        wheelStyleGroups[key].forEach((grp) => {
+          grp.visible = show;
+        });
+      });
+    },
     bonnetPivot,
     engineCoverPivot,
     doorLeftPivot,

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   Box,
   LayoutGrid,
   List,
@@ -57,6 +58,8 @@ interface ShowroomSectionProps {
   onOpenDetail: (vehicle: VehicleRecord) => void;
   onExplore3D: (vehicle: VehicleRecord) => void;
   onOpenCompare: () => void;
+  isFavorite?: (id: string) => boolean;
+  onToggleFavorite?: (id: string) => void;
 }
 
 export function ShowroomSection({
@@ -64,6 +67,8 @@ export function ShowroomSection({
   onOpenDetail,
   onExplore3D,
   onOpenCompare,
+  isFavorite,
+  onToggleFavorite,
 }: ShowroomSectionProps) {
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -527,30 +532,64 @@ export function ShowroomSection({
               key={car.id}
               className="group flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0d0f14] transition-transform duration-200 hover:-translate-y-0.5 hover:border-white/22"
             >
-              <button
-                type="button"
-                onClick={() => onOpenDetail(car)}
-                className="relative aspect-[16/10] w-full overflow-hidden bg-[#12151c] text-left"
-              >
-                <img
-                  src={car.heroImage}
-                  alt={`${car.brand} ${car.name}`}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              </button>
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#12151c]">
+                <button
+                  type="button"
+                  onClick={() => onOpenDetail(car)}
+                  className="h-full w-full text-left"
+                >
+                  <img
+                    src={car.heroImage}
+                    alt={`${car.brand} ${car.name}`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
+                </button>
+                {onToggleFavorite && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(car.id)}
+                    aria-label={
+                      isFavorite?.(car.id)
+                        ? `Remove ${car.name} from garage`
+                        : `Save ${car.name} to garage`
+                    }
+                    className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                      isFavorite?.(car.id)
+                        ? 'border-[#00F0FF]/60 bg-[#061318]/90 text-[#00F0FF]'
+                        : 'border-white/20 bg-black/70 text-white/80 hover:border-white/40'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`h-3.5 w-3.5 ${
+                        isFavorite?.(car.id) ? 'fill-[#00F0FF]' : ''
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
 
               <div className="flex flex-1 flex-col p-6">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/50">
-                  <span>{car.bodyStyleTag}</span>
+                  <span
+                    className={
+                      car.verificationStatus === 'verified-production'
+                        ? 'text-[#00F0FF]'
+                        : 'text-[#FF9D42]'
+                    }
+                  >
+                    {car.verificationStatus === 'verified-production'
+                      ? 'Verified'
+                      : 'Demo Concept'}
+                  </span>
                   <span aria-hidden="true">·</span>
-                  <span>{car.powertrainType}</span>
+                  <span>{car.countryOfOrigin}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tech">{car.keyStats.power}</span>
                 </div>
 
                 <h3 className="mt-2 font-display text-xl font-semibold text-white">
-                  {car.name}
+                  {car.brand} {car.name}
                 </h3>
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-white/62">
                   {car.tagline}

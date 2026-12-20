@@ -1,10 +1,28 @@
 import { lazy, Suspense, useState } from 'react';
-import { ArrowRight, Box, ChevronRight, Expand, Layers, Scan, Upload } from 'lucide-react';
+import {
+  ArrowRight,
+  AudioLines,
+  Box,
+  ChevronRight,
+  Expand,
+  Globe2,
+  Layers,
+  Scan,
+  Upload,
+  Wrench,
+} from 'lucide-react';
+import { CompareView } from './components/CompareView';
+import { EngineeringLabView } from './components/EngineeringLabView';
+import { GarageView } from './components/GarageView';
+import { GlobalExplorerSection } from './components/GlobalExplorerSection';
 import { Navbar } from './components/Navbar';
+import { NewsSection } from './components/NewsSection';
 import { ShowroomSection } from './components/ShowroomSection';
+import { SoundStudioView } from './components/SoundStudioView';
 import { VehicleDetailView } from './components/VehicleDetailView';
 import { VEHICLES } from './data/vehicles';
-import type { VehicleRecord } from './types/car';
+import { useGarage } from './hooks/useGarage';
+import type { AppViewRoute, VehicleRecord } from './types/car';
 
 // Lazy-load the heavy Three.js / R3F interactive explorer on demand
 const InteractiveCarViewer = lazy(() =>
@@ -31,24 +49,45 @@ const EXPLODED_STUDIES = [
   {
     src: '/assets/aistudio/image_590eae4c.png',
     title: 'Dark Cinematic Studio',
-    caption: 'Symmetrical suspension, brake, exhaust, and drivetrain separation on obsidian floor.',
+    caption:
+      'Symmetrical suspension, brake, exhaust, and drivetrain separation on obsidian floor.',
   },
   {
     src: '/assets/aistudio/image_728af414.png',
     title: 'Neutral Engineering Studio',
-    caption: 'Clean CAD cyclorama lifting roof, glazing, seats, rims, and tyres on separate planes.',
+    caption:
+      'Clean CAD cyclorama lifting roof, glazing, seats, rims, and tyres on separate planes.',
   },
   {
     src: '/assets/aistudio/image_b2c373d4.png',
     title: 'Layered Cutaway Inspection',
-    caption: 'Profile X-Ray visibility revealing internal chassis structure and powertrain packaging.',
+    caption:
+      'Profile X-Ray visibility revealing internal chassis structure and powertrain packaging.',
   },
 ];
 
+const ROUTE_LABELS: Record<AppViewRoute, string> = {
+  home: 'Showroom',
+  detail: 'Vehicle Details',
+  compare: 'Comparison 2.0',
+  explorer: 'Global Explorer',
+  garage: 'My Garage',
+  lab: 'Engineering Lab',
+  sound: 'Sound Studio',
+  news: 'News & Launches',
+};
+
 export default function App() {
-  const [view, setView] = useState<'home' | 'detail' | 'compare'>('home');
+  const [view, setView] = useState<AppViewRoute>('home');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleRecord>(VEHICLES[0]);
   const [explorerVehicle, setExplorerVehicle] = useState<VehicleRecord | null>(null);
+
+  const garage = useGarage();
+
+  const navigate = (route: AppViewRoute) => {
+    setView(route);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const openDetail = (vehicle: VehicleRecord) => {
     setSelectedVehicle(vehicle);
@@ -64,16 +103,27 @@ export default function App() {
     <div className="min-h-screen bg-[#070709] text-[#f2f3f5]">
       <Navbar
         activeSection={view}
-        onNavigateHome={() => {
-          setView('home');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNavigateCompare={() => {
-          setView('compare');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        favoriteCount={garage.favoriteIds.length}
+        onNavigate={navigate}
         onOpenExplorer={() => openExplorer(selectedVehicle)}
       />
+
+      {/* Subtle Breadcrumb Bar on Secondary Views */}
+      {view !== 'home' && view !== 'detail' && (
+        <div className="border-b border-white/8 bg-[#090a0e]">
+          <div className="mx-auto flex max-w-[1400px] items-center gap-2 px-4 py-2.5 text-xs text-white/50 sm:px-6 lg:px-10">
+            <button
+              type="button"
+              onClick={() => navigate('home')}
+              className="hover:text-white"
+            >
+              CARVERSE
+            </button>
+            <ChevronRight className="h-3.5 w-3.5 text-white/30" />
+            <span className="text-white/85">{ROUTE_LABELS[view]}</span>
+          </div>
+        </div>
+      )}
 
       {view === 'home' && (
         <main>
@@ -82,13 +132,14 @@ export default function App() {
             <div className="mx-auto grid max-w-[1320px] grid-cols-1 items-stretch gap-8 px-5 py-12 sm:px-8 lg:grid-cols-12 lg:py-20">
               <div className="flex flex-col justify-center space-y-6 lg:col-span-5">
                 <div className="text-xs font-medium text-white/55">
-                  2026 Virtual Showroom · 32 Inspectable Assemblies
+                  Global Automotive Encyclopedia · 3D Lab &amp; Configurator
                 </div>
                 <h1 className="font-display text-4xl font-semibold leading-[1.06] tracking-tight text-white [text-wrap:balance] sm:text-5xl lg:text-[3.5rem]">
                   Engineering seen from every angle.
                 </h1>
                 <p className="max-w-lg text-base leading-relaxed text-white/68">
-                  Step inside our virtual showroom to orbit, explode, and inspect every exterior panel, powertrain sub-assembly, brake rotor, and cockpit instrument in real-time 3D.
+                  Orbit, explode, and customize our 32-assembly 3D models, compare up to
+                  four verified vehicles side-by-side, and explore global manufacturers.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
@@ -101,10 +152,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => openDetail(VEHICLES[0])}
+                    onClick={() => navigate('explorer')}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 px-5 py-3 text-sm font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
                   >
-                    <span>GT-R8 Apex Specs</span>
+                    <span>Global Explorer</span>
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -131,7 +182,7 @@ export default function App() {
                       onClick={() => openExplorer(VEHICLES[0])}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/55 bg-[#081216]/90 px-3.5 py-2 text-xs font-medium text-[#00F0FF] transition-colors hover:bg-[#00F0FF]/18"
                     >
-                      <span>Exploded View &amp; X-Ray</span>
+                      <span>Configurator &amp; Explode</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -139,19 +190,19 @@ export default function App() {
               </div>
             </div>
 
-            {/* Full-width 4-column performance strip directly below hero split */}
+            {/* Full-width 4-column metric strip directly below hero split */}
             <div className="border-t border-white/8 bg-[#0a0b0f]">
               <div className="mx-auto grid max-w-[1320px] grid-cols-2 divide-x divide-white/8 px-5 sm:grid-cols-4 sm:px-8">
                 <div className="py-5 pr-4">
-                  <div className="text-xs text-white/45">GT-R8 Output</div>
+                  <div className="text-xs text-white/45">Catalog Records</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-white">
-                    720 PS
+                    {VEHICLES.length} Models
                   </div>
                 </div>
                 <div className="px-4 py-5 sm:px-6">
-                  <div className="text-xs text-white/45">0–100 km/h</div>
+                  <div className="text-xs text-white/45">Compare Limit</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-white">
-                    2.8 s
+                    4 Cars
                   </div>
                 </div>
                 <div className="py-5 pr-4 sm:px-6">
@@ -161,25 +212,81 @@ export default function App() {
                   </div>
                 </div>
                 <div className="px-4 py-5 sm:px-6">
-                  <div className="text-xs text-white/45">Studio Modes</div>
+                  <div className="text-xs text-white/45">Global Regions</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-white">
-                    3 Presets
+                    4 Countries
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* ═══════════════ PHASE 1: ADVANCED SHOWROOM ═══════════════ */}
+          {/* ═══════════════ ADVANCED SHOWROOM ═══════════════ */}
           <ShowroomSection
             vehicles={VEHICLES}
             onOpenDetail={openDetail}
             onExplore3D={openExplorer}
-            onOpenCompare={() => {
-              setView('compare');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenCompare={() => navigate('compare')}
+            isFavorite={garage.isFavorite}
+            onToggleFavorite={garage.toggleFavorite}
           />
+
+          {/* ═══════════════ PLATFORM MODULES QUICK ACCESS ═══════════════ */}
+          <section className="border-t border-white/8 bg-[#08090d] py-14 sm:py-20">
+            <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
+              <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                    Explore the Full Platform
+                  </h2>
+                  <p className="mt-1 text-sm text-white/55">
+                    Jump straight into global discovery, interactive schematics, or synthesized acoustics.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('explorer')}
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                >
+                  <Globe2 className="h-5 w-5 text-[#00F0FF]" />
+                  <h3 className="mt-3 font-display text-lg font-semibold text-white">
+                    Global Car Explorer
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-white/60">
+                    Filter by Germany, Italy, Japan, United States, brand, category, and production year.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('lab')}
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                >
+                  <Wrench className="h-5 w-5 text-[#FF6B00]" />
+                  <h3 className="mt-3 font-display text-lg font-semibold text-white">
+                    Engineering Laboratory
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-white/60">
+                    Animated 4-stroke cycle, forced induction, drivetrain layouts, brakes, and EV flow diagrams.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('sound')}
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                >
+                  <AudioLines className="h-5 w-5 text-white/85" />
+                  <h3 className="mt-3 font-display text-lg font-semibold text-white">
+                    Engine Sound Studio
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-white/60">
+                    Web Audio API synthesized Inline-6, V8/V12, Boxer, and Electric motor RPM profiles.
+                  </p>
+                </button>
+              </div>
+            </div>
+          </section>
 
           {/* ═══════════════ ENGINEERING & EXPLODED VIEW SHOWCASE ═══════════════ */}
           <section
@@ -193,7 +300,9 @@ export default function App() {
                     Built for genuine automotive inspection.
                   </h2>
                   <p className="mt-3 text-base leading-relaxed text-white/65">
-                    Every assembly separates cleanly along calibrated local vectors inside three studio lighting presets while preserving real Three.js raycasting.
+                    Every assembly separates cleanly along calibrated local vectors inside
+                    three studio lighting presets while preserving real Three.js
+                    raycasting.
                   </p>
                 </div>
                 <button
@@ -206,7 +315,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Reference Visual Studies from Attached Engineering Diagrams */}
               <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
                 {EXPLODED_STUDIES.map((study) => (
                   <figure
@@ -240,27 +348,31 @@ export default function App() {
                     True 3D Raycast Detection
                   </h3>
                   <p className="text-sm leading-relaxed text-white/62">
-                    Hover any exterior panel, brake caliper, turbocharger, or interior control to illuminate its exact mesh silhouette in electric cyan and surface live specs.
+                    Hover any exterior panel, brake caliper, turbocharger, or interior
+                    control to illuminate its exact mesh silhouette in electric cyan and
+                    surface live specs.
                   </p>
                 </div>
 
                 <div className="space-y-3 border-t border-white/12 pt-6">
                   <Layers className="h-5 w-5 text-[#FF6B00]" />
                   <h3 className="font-display text-lg font-medium text-white">
-                    Exploded Hierarchy & X-Ray
+                    Exploded Hierarchy &amp; Configurator
                   </h3>
                   <p className="text-sm leading-relaxed text-white/62">
-                    Slide smoothly between assembled and exploded states across Exterior, Engine, Braking, and Interior groups—or fade bodywork for instant internal visibility.
+                    Switch paint finish types, rim styles, interior trim, and spoiler
+                    hardware—or fade bodywork in X-Ray mode for internal inspection.
                   </p>
                 </div>
 
                 <div className="space-y-3 border-t border-white/12 pt-6">
                   <Upload className="h-5 w-5 text-white/85" />
                   <h3 className="font-display text-lg font-medium text-white">
-                    GLB / GLTF Pipeline & Fallbacks
+                    GLB / GLTF Pipeline &amp; Low-End Mode
                   </h3>
                   <p className="text-sm leading-relaxed text-white/62">
-                    Import any .glb or .gltf vehicle with live loading progress. Unmapped single-mesh files switch transparently to Hotspot Fallback Mode with honest capability flags.
+                    Import any .glb or .gltf vehicle with live loading progress, or
+                    enable Low graphics quality for older GPUs such as GT 610 / Intel i3.
                   </p>
                 </div>
               </div>
@@ -272,146 +384,96 @@ export default function App() {
       {view === 'detail' && (
         <VehicleDetailView
           vehicle={selectedVehicle}
-          onBack={() => setView('home')}
+          onBack={() => navigate('home')}
           onExplore3D={openExplorer}
+          isFavorite={garage.isFavorite(selectedVehicle.id)}
+          onToggleFavorite={garage.toggleFavorite}
         />
       )}
 
       {view === 'compare' && (
-        <main className="mx-auto max-w-[1320px] px-5 py-12 sm:px-8 sm:py-16">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
-            <div>
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-white">
-                Compare Models
-              </h1>
-              <p className="mt-1 text-sm text-white/60">
-                Side-by-side overview of verified CARVERSE vehicle specifications and 3D explorer support.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setView('home')}
-              className="text-sm text-white/65 hover:text-white"
-            >
-              Return to Showroom
-            </button>
-          </div>
-
-          <p className="mb-2 text-xs text-white/45 sm:hidden">
-            Swipe horizontally to compare all models.
-          </p>
-
-          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#0d0f14]">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-white/10 text-xs text-white/50">
-                <tr>
-                  <th className="px-6 py-4 font-medium">Specification</th>
-                  {VEHICLES.map((car) => (
-                    <th
-                      key={car.id}
-                      className="px-6 py-4 font-display text-base font-semibold text-white"
-                    >
-                      {car.name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/8">
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">Body Style</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-3.5 text-white/90">
-                      {car.bodyStyle}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">Powertrain</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-3.5 text-white/90">
-                      {car.powertrain}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">Max Output</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
-                      {car.keyStats.power}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">0–100 km/h</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
-                      {car.keyStats.zeroToHundred}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">Top Speed</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
-                      {car.keyStats.topSpeed}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">Weight</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
-                      {car.keyStats.curbWeight}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-3.5 text-white/55">3D Detection &amp; Explode</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-3.5">
-                      <span
-                        className={
-                          car.model3d.supportsMeshRaycasting
-                            ? 'text-[#00F0FF]'
-                            : 'text-[#FF9D42]'
-                        }
-                      >
-                        {car.model3d.supportsMeshRaycasting
-                          ? '32-Mesh Raycast + Explode'
-                          : 'Hotspot Fallback'}
-                      </span>
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-6 py-4 text-white/55">Starting Price</td>
-                  {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-4">
-                      <div className="font-mono-tech mb-2.5 text-white">
-                        {car.priceFormatted}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openExplorer(car)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#FF6B00] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff7d1f]"
-                      >
-                        <Box className="h-3.5 w-3.5" />
-                        <span>Explore in 3D</span>
-                      </button>
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </main>
+        <CompareView
+          vehicles={VEHICLES}
+          isFavorite={garage.isFavorite}
+          onToggleFavorite={garage.toggleFavorite}
+          onExplore3D={openExplorer}
+          onViewDetails={openDetail}
+        />
       )}
 
-      {/* Minimal clean footer */}
+      {view === 'explorer' && (
+        <GlobalExplorerSection
+          vehicles={VEHICLES}
+          isFavorite={garage.isFavorite}
+          onToggleFavorite={garage.toggleFavorite}
+          onViewDetails={openDetail}
+          onExplore3D={openExplorer}
+        />
+      )}
+
+      {view === 'garage' && (
+        <GarageView
+          vehicles={VEHICLES}
+          favoriteIds={garage.favoriteIds}
+          collections={garage.collections}
+          savedConfigs={garage.savedConfigs}
+          onToggleFavorite={garage.toggleFavorite}
+          onCreateCollection={garage.createCollection}
+          onDeleteCollection={garage.deleteCollection}
+          onToggleVehicleInCollection={garage.toggleVehicleInCollection}
+          onClearConfig={garage.clearConfig}
+          onExplore3D={openExplorer}
+          onViewDetails={openDetail}
+        />
+      )}
+
+      {view === 'lab' && <EngineeringLabView />}
+
+      {view === 'sound' && <SoundStudioView />}
+
+      {view === 'news' && <NewsSection />}
+
+      {/* Clean footer with secondary navigation */}
       <footer className="border-t border-white/8 py-10">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-4 px-5 text-xs text-white/45 sm:px-8">
           <div className="font-display tracking-[0.14em] text-white/75">CARVERSE</div>
-          <div>Interactive 3D Vehicle Visualization · GLB &amp; GLTF Compatible</div>
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              onClick={() => navigate('explorer')}
+              className="hover:text-white"
+            >
+              Global Explorer
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('lab')}
+              className="hover:text-white"
+            >
+              Engineering Lab
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('sound')}
+              className="hover:text-white"
+            >
+              Sound Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('garage')}
+              className="hover:text-white"
+            >
+              My Garage
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('news')}
+              className="hover:text-white"
+            >
+              News
+            </button>
+          </div>
           <div>© 2026 CARVERSE</div>
         </div>
       </footer>
@@ -422,6 +484,12 @@ export default function App() {
           <InteractiveCarViewer
             vehicle={explorerVehicle}
             onClose={() => setExplorerVehicle(null)}
+            graphicsMode={garage.graphicsMode}
+            onGraphicsModeChange={garage.setGraphicsMode}
+            initialConfig={garage.savedConfigs[explorerVehicle.id]}
+            onSaveConfig={garage.saveConfig}
+            isFavorite={garage.isFavorite(explorerVehicle.id)}
+            onToggleFavorite={garage.toggleFavorite}
           />
         </Suspense>
       )}

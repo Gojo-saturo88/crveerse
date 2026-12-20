@@ -56,6 +56,14 @@ export type StudioLightingPreset =
   | 'neutral-engineering'
   | 'daylight-studio';
 
+export type PaintFinishType = 'metallic' | 'matte' | 'gloss' | 'pearlescent';
+
+export type WheelStyleType = 'y-spoke' | 'aero-disc' | 'split-5';
+
+export type InteriorColorType = 'obsidian' | 'cognac' | 'slate' | 'crimson';
+
+export type GraphicsQualityMode = 'auto' | 'low' | 'high';
+
 export type ShowroomBodyStyle =
   | 'Coupe'
   | 'Sedan'
@@ -89,6 +97,16 @@ export type ShowroomSortOption =
   | 'lowest-price'
   | 'highest-price';
 
+export type AppViewRoute =
+  | 'home'
+  | 'detail'
+  | 'compare'
+  | 'explorer'
+  | 'garage'
+  | 'lab'
+  | 'sound'
+  | 'news';
+
 export interface PartVisibilityState {
   exterior: boolean;
   engine: boolean;
@@ -107,6 +125,23 @@ export interface PaintFinish {
   swatchClass?: string;
 }
 
+export interface SavedCarConfiguration {
+  finishId: string;
+  paintFinishType: PaintFinishType;
+  wheelStyle: WheelStyleType;
+  interiorColor: InteriorColorType;
+  spoilerVisible: boolean;
+  lightingPreset: StudioLightingPreset;
+  savedAt: string;
+}
+
+export interface GarageCollection {
+  id: string;
+  name: string;
+  vehicleIds: string[];
+  createdAt: string;
+}
+
 export interface ComponentSpecPair {
   label: string;
   value: string;
@@ -122,33 +157,23 @@ export interface CarComponentRecord {
   material?: string;
   relatedTechnology?: string;
   image?: string;
-  /** Default 3D anchor position relative to the car model (used for labels & hotspot fallback) */
   anchor: [number, number, number];
-  /** Ideal camera position & target when inspecting this component directly */
   focusCamera?: {
     position: [number, number, number];
     target: [number, number, number];
   };
-  /** Whether X-Ray / cutaway makes this component much clearer to inspect */
   requiresCutaway?: boolean;
-  /** Mesh name aliases for automatic GLB/GLTF mapping */
   meshAliases: string[];
-  /** Known default specifications */
   defaultSpecs: ComponentSpecPair[];
 }
 
 export interface VehicleModelConfig {
-  /** 'procedural-multi-mesh' = full 32-part raycastable demo vehicle; 'hotspot-fallback' = fused shell demonstrating honest hotspot mode */
   mode: 'procedural-multi-mesh' | 'hotspot-fallback';
-  /** Optional default GLB/GLTF URL */
   glbUrl?: string;
-  /** Base silhouette tint variant for the procedural model */
   silhouetteStyle: 'apex-gt' | 'strada-gt' | 'volta-ev';
-  /** Whether individual meshes are genuinely raycastable in this vehicle's default 3D view */
   supportsMeshRaycasting: boolean;
-  /** Whether individual sub-assemblies support true exploded separation */
   supportsExplodedView?: boolean;
-  /** If hotspot-fallback, list of predefined hotspots shown clearly */
+  supportsCustomization?: boolean;
   fallbackHotspotIds?: ComponentId[];
 }
 
@@ -158,12 +183,30 @@ export interface VehicleRecord {
   name: string;
   model: string;
   year: number;
+  countryOfOrigin: string;
+  verificationStatus: 'demo-concept' | 'verified-production';
+  marketCurrency: string;
+  sourceUrl?: string;
+  lastVerifiedDate: string;
   bodyStyle: string;
   bodyStyleTag: ShowroomBodyStyle;
   powertrainType: ShowroomPowertrain;
   categories: ShowroomCategory[];
   priceNumeric: number;
   horsepower: number;
+  torqueNm: number | null;
+  zeroToHundredSec: number;
+  topSpeedKmh: number;
+  weightKg: number;
+  transmissionLabel: string;
+  dimensionsLabel: string;
+  fuelEconomyOrRange: string;
+  batteryCharging?: {
+    capacity: string;
+    architecture: string;
+    maxChargeRate: string;
+    rangeEstimate: string;
+  };
   tagline: string;
   summary: string;
   priceFormatted: string;
@@ -185,7 +228,6 @@ export interface VehicleRecord {
   availableFinishes: PaintFinish[];
   defaultFinishId: string;
   model3d: VehicleModelConfig;
-  /** Only specifications known for THIS specific vehicle */
   componentSpecOverrides: Partial<
     Record<
       ComponentId,

@@ -1,17 +1,21 @@
 import { useState } from 'react';
-import { ArrowLeft, Box, Check, Layers } from 'lucide-react';
+import { ArrowLeft, Bookmark, Box, Check, ExternalLink, Layers } from 'lucide-react';
 import type { VehicleRecord } from '../types/car';
 
 interface VehicleDetailViewProps {
   vehicle: VehicleRecord;
   onBack: () => void;
   onExplore3D: (vehicle: VehicleRecord) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: (vehicleId: string) => void;
 }
 
 export function VehicleDetailView({
   vehicle,
   onBack,
   onExplore3D,
+  isFavorite = false,
+  onToggleFavorite,
 }: VehicleDetailViewProps) {
   const [activeImage, setActiveImage] = useState(vehicle.heroImage);
   const [selectedFinishId, setSelectedFinishId] = useState(vehicle.defaultFinishId);
@@ -22,15 +26,32 @@ export function VehicleDetailView({
 
   return (
     <main className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8 sm:py-12">
-      {/* Breadcrumb back action */}
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-8 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        <span>Back to Showroom</span>
-      </button>
+      {/* Breadcrumb back action + Save to Garage */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Showroom</span>
+        </button>
+
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={() => onToggleFavorite(vehicle.id)}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium transition-colors ${
+              isFavorite
+                ? 'border-[#00F0FF]/60 bg-[#00F0FF]/14 text-[#00F0FF]'
+                : 'border-white/15 bg-[#0d0f14] text-white/80 hover:border-white/35'
+            }`}
+          >
+            <Bookmark className={`h-3.5 w-3.5 ${isFavorite ? 'fill-[#00F0FF]' : ''}`} />
+            <span>{isFavorite ? 'Saved in Garage' : 'Save to Garage'}</span>
+          </button>
+        )}
+      </div>
 
       {/* Primary split layout: Gallery left, Contiguous specification & 3D CTA right */}
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
@@ -81,10 +102,22 @@ export function VehicleDetailView({
         {/* Contiguous vehicle summary & action panel */}
         <div className="space-y-6 lg:col-span-5">
           <div>
-            <div className="flex items-center gap-2 text-xs text-white/55">
-              <span>{vehicle.year}</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
+              <span
+                className={
+                  vehicle.verificationStatus === 'verified-production'
+                    ? 'font-medium text-[#00F0FF]'
+                    : 'font-medium text-[#FF9D42]'
+                }
+              >
+                {vehicle.verificationStatus === 'verified-production'
+                  ? 'Verified Production'
+                  : 'Demo Concept'}
+              </span>
               <span aria-hidden="true">·</span>
-              <span>{vehicle.bodyStyle}</span>
+              <span>{vehicle.countryOfOrigin}</span>
+              <span aria-hidden="true">·</span>
+              <span>{vehicle.year}</span>
               <span aria-hidden="true">·</span>
               <span>{vehicle.drivetrain}</span>
             </div>
@@ -94,10 +127,24 @@ export function VehicleDetailView({
             <p className="mt-3 text-base leading-relaxed text-white/70">
               {vehicle.summary}
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-white/45">
+              <span>Last verified: {vehicle.lastVerifiedDate}</span>
+              {vehicle.sourceUrl && (
+                <a
+                  href={vehicle.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[#00F0FF] hover:underline"
+                >
+                  <span>Manufacturer specs</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
           </div>
 
           <div className="flex items-baseline justify-between border-y border-white/10 py-4">
-            <span className="text-xs text-white/50">Starting Configuration</span>
+            <span className="text-xs text-white/50">{vehicle.marketCurrency}</span>
             <span className="font-mono-tech text-2xl font-semibold text-white">
               {vehicle.priceFormatted}
             </span>

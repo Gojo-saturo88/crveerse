@@ -10,11 +10,21 @@ import { createProceduralTextures } from '../../three/proceduralTextures';
 import type {
   CameraViewPreset,
   ComponentId,
+  InteriorColorType,
   PaintFinish,
+  PaintFinishType,
   PartVisibilityState,
   StudioLightingPreset,
   VehicleRecord,
+  WheelStyleType,
 } from '../../types/car';
+
+const INTERIOR_COLORS: Record<InteriorColorType, { hex: string; sheen: string }> = {
+  obsidian: { hex: '#1a1c22', sheen: '#3a3f4a' },
+  cognac: { hex: '#6e3f22', sheen: '#9a5e34' },
+  slate: { hex: '#38414e', sheen: '#5d6b7d' },
+  crimson: { hex: '#5c1a22', sheen: '#8e2c36' },
+};
 
 export interface HoverPayload {
   componentId: ComponentId;
@@ -186,6 +196,10 @@ export interface SceneModelStatus {
 interface CarSceneProps {
   vehicle: VehicleRecord;
   finish: PaintFinish;
+  paintFinishType: PaintFinishType;
+  wheelStyle: WheelStyleType;
+  interiorColor: InteriorColorType;
+  spoilerVisible: boolean;
   lightingPreset: StudioLightingPreset;
   cutawayMode: boolean;
   panelsOpen: boolean;
@@ -193,6 +207,7 @@ interface CarSceneProps {
   partVisibility: PartVisibilityState;
   showLabels: boolean;
   isSoftwareGl: boolean;
+  lowPerformanceMode: boolean;
   customGlbUrl: string | null;
   cameraRequest: CameraTargetRequest;
   hoveredId: ComponentId | null;
@@ -209,6 +224,10 @@ interface CarSceneProps {
 export function CarScene({
   vehicle,
   finish,
+  paintFinishType,
+  wheelStyle,
+  interiorColor,
+  spoilerVisible,
   lightingPreset,
   cutawayMode,
   panelsOpen,
@@ -216,6 +235,7 @@ export function CarScene({
   partVisibility,
   showLabels,
   isSoftwareGl,
+  lowPerformanceMode,
   customGlbUrl,
   cameraRequest,
   hoveredId,
@@ -268,15 +288,59 @@ export function CarScene({
     return () => demoRig.dispose();
   }, [demoRig]);
 
-  // Sync dynamic paint finish without geometry rebuild
+  // Sync dynamic paint finish & surface type without geometry rebuild
   useEffect(() => {
-    demoRig.paintMaterial.color.set(finish.hex);
-    demoRig.paintMaterial.metalness = finish.metalness;
-    demoRig.paintMaterial.roughness = finish.roughness;
-    demoRig.paintMaterial.clearcoat = finish.clearcoat;
-    demoRig.paintMaterial.clearcoatRoughness = finish.clearcoatRoughness;
-    demoRig.paintMaterial.needsUpdate = true;
-  }, [demoRig, finish]);
+    const mat = demoRig.paintMaterial;
+    mat.color.set(finish.hex);
+
+    if (paintFinishType === 'matte') {
+      mat.metalness = 0.22;
+      mat.roughness = 0.72;
+      mat.clearcoat = 0.08;
+      mat.clearcoatRoughness = 0.65;
+      mat.iridescence = 0;
+    } else if (paintFinishType === 'gloss') {
+      mat.metalness = 0.14;
+      mat.roughness = 0.12;
+      mat.clearcoat = 1.0;
+      mat.clearcoatRoughness = 0.04;
+      mat.iridescence = 0;
+    } else if (paintFinishType === 'pearlescent') {
+      mat.metalness = 0.72;
+      mat.roughness = 0.2;
+      mat.clearcoat = 1.0;
+      mat.clearcoatRoughness = 0.06;
+      mat.iridescence = 0.85;
+      mat.iridescenceIOR = 1.38;
+    } else {
+      // metallic (default)
+      mat.metalness = finish.metalness;
+      mat.roughness = finish.roughness;
+      mat.clearcoat = finish.clearcoat;
+      mat.clearcoatRoughness = finish.clearcoatRoughness;
+      mat.iridescence = 0;
+    }
+    mat.needsUpdate = true;
+  }, [demoRig, finish, paintFinishType]);
+
+  // Sync wheel style, interior trim, and spoiler visibility (only on compatible multi-mesh rig)
+  useEffect(() => {
+    if (isFallbackDemo || externalModel) return;
+    demoRig.setWheelStyle(wheelStyle);
+  }, [demoRig, wheelStyle, isFallbackDemo, externalModel]);
+
+  useEffect(() => {
+    if (isFallbackDemo || externalModel) return;
+    const preset = INTERIOR_COLORS[interiorColor];
+    demoRig.interiorMaterial.color.set(preset.hex);
+    demoRig.interiorMaterial.sheenColor.set(preset.sheen);
+    demoRig.interiorMaterial.needsUpdate = true;
+  }, [demoRig, interiorColor, isFallbackDemo, externalModel]);
+
+  useEffect(() => {
+    if (isFallbackDemo || externalModel) return;
+    demoRig.spoilerGroup.visible = spoilerVisible;
+  }, [demoRig, spoilerVisible, isFallbackDemo, externalModel]);
 
   // Sync category visibility toggles
   useEffect(() => {
@@ -683,8 +747,8 @@ export function CarScene({
         position={lightCfg.keyPos}
         intensity={lightCfg.keyIntensity}
         color={lightCfg.keyColor}
-        castShadow={!isSoftwareGl}
-        shadow-mapSize={[2048, 2048]}
+        castShadow={!isSoftwareGl && !lowPerformanceMode}
+        shadow-mapSize={lowPerformanceMode ? [512, 512] : [2048, 2048]}
         shadow-camera-left={-5.5}
         shadow-camera-right={5.5}
         shadow-camera-top={5.5}
@@ -707,7 +771,7 @@ export function CarScene({
 
       {/* Procedural softbox reflections tuned per preset (zero external HDR 404s) */}
       <Environment
-        resolution={256}
+        resolution={lowPerformanceMode ? 64 : 256}
         frames={1}
         environmentIntensity={lightCfg.envIntensity}
       >
@@ -838,7 +902,7 @@ export function CarScene({
       <OrbitControls
         ref={controlsRef}
         makeDefault
-        enableDamping={!isSoftwareGl}
+        enableDamping={!isSoftwareGl && !lowPerformanceMode}
         dampingFactor={0.06}
         minDistance={0.55}
         maxDistance={15}

@@ -12,6 +12,8 @@ import { Canvas } from '@react-three/fiber';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
+  Check,
   ChevronDown,
   ChevronUp,
   DoorOpen,
@@ -20,6 +22,7 @@ import {
   List,
   Maximize2,
   Minimize2,
+  Palette,
   RotateCcw,
   Scan,
   Sliders,
@@ -33,11 +36,16 @@ import type {
   CameraViewPreset,
   ComponentCategory,
   ComponentId,
+  GraphicsQualityMode,
+  InteriorColorType,
   PaintFinish,
+  PaintFinishType,
   PartVisibilityState,
   ResolvedComponentInfo,
+  SavedCarConfiguration,
   StudioLightingPreset,
   VehicleRecord,
+  WheelStyleType,
 } from '../../types/car';
 import { resolveComponentInfo } from '../../utils/componentMapper';
 import { probeWebGLCapabilities } from '../../utils/webgl';
@@ -54,6 +62,15 @@ interface InteractiveCarViewerProps {
   vehicle: VehicleRecord;
   onClose?: () => void;
   embedded?: boolean;
+  graphicsMode?: GraphicsQualityMode;
+  onGraphicsModeChange?: (mode: GraphicsQualityMode) => void;
+  initialConfig?: SavedCarConfiguration;
+  onSaveConfig?: (
+    vehicleId: string,
+    config: Omit<SavedCarConfiguration, 'savedAt'>
+  ) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: (vehicleId: string) => void;
 }
 
 const STUDIO_PRESETS: { id: StudioLightingPreset; label: string; desc: string }[] = [
@@ -64,6 +81,32 @@ const STUDIO_PRESETS: { id: StudioLightingPreset; label: string; desc: string }[
     desc: 'High-contrast CAD cyclorama',
   },
   { id: 'daylight-studio', label: 'Daylight Studio', desc: 'Natural skylight illumination' },
+];
+
+const FINISH_TYPES: { id: PaintFinishType; label: string }[] = [
+  { id: 'metallic', label: 'Metallic' },
+  { id: 'matte', label: 'Matte' },
+  { id: 'gloss', label: 'Gloss' },
+  { id: 'pearlescent', label: 'Pearl' },
+];
+
+const WHEEL_STYLES: { id: WheelStyleType; label: string }[] = [
+  { id: 'y-spoke', label: 'Y-Spoke' },
+  { id: 'aero-disc', label: 'Aero Disc' },
+  { id: 'split-5', label: 'Split 5' },
+];
+
+const INTERIOR_OPTIONS: { id: InteriorColorType; label: string; hex: string }[] = [
+  { id: 'obsidian', label: 'Obsidian', hex: '#1a1c22' },
+  { id: 'cognac', label: 'Cognac', hex: '#6e3f22' },
+  { id: 'slate', label: 'Slate', hex: '#38414e' },
+  { id: 'crimson', label: 'Crimson', hex: '#5c1a22' },
+];
+
+const GRAPHICS_MODES: { id: GraphicsQualityMode; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'low', label: 'Low' },
+  { id: 'high', label: 'High' },
 ];
 
 const DEFAULT_VISIBILITY: PartVisibilityState = {
@@ -105,11 +148,31 @@ export function InteractiveCarViewer({
   vehicle,
   onClose,
   embedded = false,
+  graphicsMode: controlledGraphicsMode,
+  onGraphicsModeChange,
+  initialConfig,
+  onSaveConfig,
+  isFavorite = false,
+  onToggleFavorite,
 }: InteractiveCarViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const webglProbe = useMemo(() => probeWebGLCapabilities(), []);
+  const [localGraphicsMode, setLocalGraphicsMode] = useState<GraphicsQualityMode>('auto');
+  const activeGraphicsMode = controlledGraphicsMode ?? localGraphicsMode;
+  const setGraphicsMode = useCallback(
+    (mode: GraphicsQualityMode) => {
+      if (onGraphicsModeChange) onGraphicsModeChange(mode);
+      else setLocalGraphicsMode(mode);
+    },
+    [onGraphicsModeChange]
+  );
+
+  const lowPerformanceMode =
+    activeGraphicsMode === 'low' ||
+    (activeGraphicsMode === 'auto' && webglProbe.isSoftwareGl);
+
   const [force2DFallback, setForce2DFallback] = useState(!webglProbe.supported);
   const [contextLost, setContextLost] = useState(false);
 
@@ -123,14 +186,31 @@ export function InteractiveCarViewer({
   }, []);
 
   const [selectedFinish, setSelectedFinish] = useState<PaintFinish>(() => {
+    const targetId = initialConfig?.finishId ?? vehicle.defaultFinishId;
     return (
-      vehicle.availableFinishes.find((f) => f.id === vehicle.defaultFinishId) ??
+      vehicle.availableFinishes.find((f) => f.id === targetId) ??
       vehicle.availableFinishes[0]
     );
   });
 
-  const [lightingPreset, setLightingPreset] =
-    useState<StudioLightingPreset>('dark-cinematic');
+  const [paintFinishType, setPaintFinishType] = useState<PaintFinishType>(
+    initialConfig?.paintFinishType ?? 'metallic'
+  );
+  const [wheelStyle, setWheelStyle] = useState<WheelStyleType>(
+    initialConfig?.wheelStyle ?? 'y-spoke'
+  );
+  const [interiorColor, setInteriorColor] = useState<InteriorColorType>(
+    initialConfig?.interiorColor ?? 'obsidian'
+  );
+  const [spoilerVisible, setSpoilerVisible] = useState<boolean>(
+    initialConfig?.spoilerVisible ?? true
+  );
+  const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [studioTab, setStudioTab] = useState<'configurator' | 'studio'>('configurator');
+
+  const [lightingPreset, setLightingPreset] = useState<StudioLightingPreset>(
+    initialConfig?.lightingPreset ?? 'dark-cinematic'
+  );
   const [partVisibility, setPartVisibility] =
     useState<PartVisibilityState>(DEFAULT_VISIBILITY);
 
@@ -173,12 +253,18 @@ export function InteractiveCarViewer({
     error: null,
   });
 
-  // Reset state cleanly if vehicle prop switches
+  // Reset state cleanly if vehicle prop switches (restoring saved config if available)
   useEffect(() => {
+    const targetId = initialConfig?.finishId ?? vehicle.defaultFinishId;
     const nextFinish =
-      vehicle.availableFinishes.find((f) => f.id === vehicle.defaultFinishId) ??
+      vehicle.availableFinishes.find((f) => f.id === targetId) ??
       vehicle.availableFinishes[0];
     setSelectedFinish(nextFinish);
+    setPaintFinishType(initialConfig?.paintFinishType ?? 'metallic');
+    setWheelStyle(initialConfig?.wheelStyle ?? 'y-spoke');
+    setInteriorColor(initialConfig?.interiorColor ?? 'obsidian');
+    setSpoilerVisible(initialConfig?.spoilerVisible ?? true);
+    setLightingPreset(initialConfig?.lightingPreset ?? 'dark-cinematic');
     setSelectedId(null);
     setHovered(null);
     setCutawayMode(false);
@@ -191,7 +277,7 @@ export function InteractiveCarViewer({
       target: CAMERA_PRESETS.studio.target,
       nonce: prev.nonce + 1,
     }));
-  }, [vehicle]);
+  }, [vehicle, initialConfig]);
 
   useEffect(() => {
     return () => {
@@ -270,6 +356,10 @@ export function InteractiveCarViewer({
       vehicle.availableFinishes.find((f) => f.id === vehicle.defaultFinishId) ??
       vehicle.availableFinishes[0];
     setSelectedFinish(defaultFinish);
+    setPaintFinishType('metallic');
+    setWheelStyle('y-spoke');
+    setInteriorColor('obsidian');
+    setSpoilerVisible(true);
     setLightingPreset('dark-cinematic');
     setPartVisibility(DEFAULT_VISIBILITY);
     setCutawayMode(false);
@@ -284,6 +374,29 @@ export function InteractiveCarViewer({
       nonce: prev.nonce + 1,
     }));
   }, [vehicle]);
+
+  const handleSaveCurrentConfig = useCallback(() => {
+    if (!onSaveConfig) return;
+    onSaveConfig(vehicle.id, {
+      finishId: selectedFinish.id,
+      paintFinishType,
+      wheelStyle,
+      interiorColor,
+      spoilerVisible,
+      lightingPreset,
+    });
+    setConfigSavedNotice(true);
+    window.setTimeout(() => setConfigSavedNotice(false), 2200);
+  }, [
+    onSaveConfig,
+    vehicle.id,
+    selectedFinish.id,
+    paintFinishType,
+    wheelStyle,
+    interiorColor,
+    spoilerVisible,
+    lightingPreset,
+  ]);
 
   const handleSelectComponent = useCallback(
     (
@@ -362,6 +475,11 @@ export function InteractiveCarViewer({
 
   const isFallbackView = force2DFallback || contextLost;
   const explodeSupported = modelStatus.supportsExplodedView && !isFallbackView;
+  const customizationSupported =
+    !isFallbackView &&
+    !customGlbUrl &&
+    Boolean(vehicle.model3d.supportsCustomization) &&
+    modelStatus.mode === 'procedural-multi-mesh';
 
   return (
     <div
@@ -450,8 +568,8 @@ export function InteractiveCarViewer({
         <div className="h-full w-full touch-none">
           <ViewerErrorBoundary>
             <Canvas
-              shadows={!webglProbe.isSoftwareGl}
-              dpr={webglProbe.isSoftwareGl ? 1 : [1, 2]}
+              shadows={!webglProbe.isSoftwareGl && !lowPerformanceMode}
+              dpr={lowPerformanceMode ? 1 : [1, 2]}
               camera={{
                 position: CAMERA_PRESETS.studio.position,
                 fov: 38,
@@ -459,8 +577,8 @@ export function InteractiveCarViewer({
                 far: 90,
               }}
               gl={{
-                antialias: !webglProbe.isSoftwareGl,
-                powerPreference: 'high-performance',
+                antialias: !lowPerformanceMode,
+                powerPreference: lowPerformanceMode ? 'low-power' : 'high-performance',
                 toneMapping: 4, // ACESFilmicToneMapping
                 toneMappingExposure: 1.08,
               }}
@@ -477,6 +595,10 @@ export function InteractiveCarViewer({
               <CarScene
                 vehicle={vehicle}
                 finish={selectedFinish}
+                paintFinishType={paintFinishType}
+                wheelStyle={wheelStyle}
+                interiorColor={interiorColor}
+                spoilerVisible={spoilerVisible}
                 lightingPreset={lightingPreset}
                 cutawayMode={cutawayMode}
                 panelsOpen={panelsOpen}
@@ -484,6 +606,7 @@ export function InteractiveCarViewer({
                 partVisibility={partVisibility}
                 showLabels={showLabels}
                 isSoftwareGl={webglProbe.isSoftwareGl}
+                lowPerformanceMode={lowPerformanceMode}
                 customGlbUrl={customGlbUrl}
                 cameraRequest={cameraRequest}
                 hoveredId={hovered?.componentId ?? null}
@@ -553,6 +676,22 @@ export function InteractiveCarViewer({
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(vehicle.id)}
+              aria-label={isFavorite ? 'Remove from garage' : 'Save to garage'}
+              title={isFavorite ? 'Saved in Garage' : 'Save to Garage'}
+              className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+                isFavorite
+                  ? 'border-[#00F0FF]/60 bg-[#00F0FF]/16 text-[#00F0FF]'
+                  : 'border-white/14 bg-[#0d0f14]/94 text-white/80 hover:border-white/30 hover:text-white'
+              }`}
+            >
+              <Bookmark className={`h-4 w-4 ${isFavorite ? 'fill-[#00F0FF]' : ''}`} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setPartDrawerOpen((p) => !p)}
@@ -598,7 +737,7 @@ export function InteractiveCarViewer({
                 }`}
               >
                 <Sliders className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Studio</span>
+                <span className="hidden sm:inline">Configure</span>
               </button>
 
               <button
@@ -754,13 +893,19 @@ export function InteractiveCarViewer({
         </div>
       )}
 
-      {/* ═══════════════ STUDIO SETTINGS POPOVER ═══════════════ */}
+      {/* ═══════════════ 3D CONFIGURATOR & STUDIO POPOVER ═══════════════ */}
       {showStudioPanel && !isFallbackView && (
-        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[72vh] w-[min(310px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0d0f14]/96 p-4 shadow-2xl sm:right-5 sm:top-20">
+        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[76vh] w-[min(324px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0d0f14]/97 p-4 shadow-2xl sm:right-5 sm:top-20">
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2">
-              <Sun className="h-4 w-4 text-[#00F0FF]" />
-              <h3 className="font-display text-sm font-semibold text-white">3D Studio</h3>
+              {studioTab === 'configurator' ? (
+                <Palette className="h-4 w-4 text-[#00F0FF]" />
+              ) : (
+                <Sun className="h-4 w-4 text-[#00F0FF]" />
+              )}
+              <h3 className="font-display text-sm font-semibold text-white">
+                {studioTab === 'configurator' ? '3D Configurator' : 'Studio & Quality'}
+              </h3>
             </div>
             <button
               type="button"
@@ -771,124 +916,336 @@ export function InteractiveCarViewer({
             </button>
           </div>
 
-          <div className="mt-4 space-y-5">
-            {/* Studio Lighting Presets */}
-            <div>
-              <div className="mb-2 text-xs font-medium text-white/55">
-                Lighting Environment
-              </div>
-              <div className="space-y-1.5">
-                {STUDIO_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setLightingPreset(preset.id)}
-                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
-                      lightingPreset === preset.id
-                        ? 'border-[#00F0FF] bg-[#00F0FF]/14 text-white'
-                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/25 hover:text-white'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-xs font-medium">{preset.label}</div>
-                      <div className="text-[10px] text-white/45">{preset.desc}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Part Visibility Toggles */}
-            <div>
-              <div className="mb-2 text-xs font-medium text-white/55">
-                Assembly Visibility
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    ['exterior', 'Exterior'],
-                    ['engine', 'Engine'],
-                    ['braking', 'Braking'],
-                    ['interior', 'Interior'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const active = partVisibility[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setPartVisibility((prev) => ({ ...prev, [key]: !prev[key] }))
-                      }
-                      className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        active
-                          ? 'border-white/25 bg-white/12 text-white'
-                          : 'border-white/10 bg-transparent text-white/40 line-through'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Quick Mode Switches (helpful on mobile where top-bar buttons collapse) */}
-            <div>
-              <div className="mb-2 text-xs font-medium text-white/55">Display Modes</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCutawayMode((p) => !p)}
-                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    cutawayMode
-                      ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
-                      : 'border-white/12 text-white/75 hover:border-white/30'
-                  }`}
-                >
-                  X-Ray Mode
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPanelsOpen((p) => !p)}
-                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    panelsOpen
-                      ? 'border-[#FF6B00] bg-[#FF6B00]/22 text-[#FF9D42]'
-                      : 'border-white/12 text-white/75 hover:border-white/30'
-                  }`}
-                >
-                  {panelsOpen ? 'Close Panels' : 'Open Panels'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowLabels((p) => !p)}
-                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    showLabels
-                      ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
-                      : 'border-white/12 text-white/75 hover:border-white/30'
-                  }`}
-                >
-                  Part Labels
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setForce2DFallback((p) => !p)}
-                  className="min-h-[36px] rounded-lg border border-white/12 px-2.5 py-1.5 text-xs font-medium text-white/75 hover:border-white/30"
-                >
-                  2D View
-                </button>
-              </div>
-            </div>
-
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-white/[0.05] p-1">
             <button
               type="button"
-              onClick={resetConfiguration}
-              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 py-2 text-xs font-medium text-white/85 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+              onClick={() => setStudioTab('configurator')}
+              className={`min-h-[32px] rounded-md text-xs font-medium transition-colors ${
+                studioTab === 'configurator'
+                  ? 'bg-white text-[#070709]'
+                  : 'text-white/60 hover:text-white'
+              }`}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Configuration</span>
+              Configurator
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioTab('studio')}
+              className={`min-h-[32px] rounded-md text-xs font-medium transition-colors ${
+                studioTab === 'studio'
+                  ? 'bg-white text-[#070709]'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Studio & GPU
             </button>
           </div>
+
+          {studioTab === 'configurator' ? (
+            <div className="mt-4 space-y-4">
+              {!customizationSupported && (
+                <div className="rounded-lg border border-[#FF9D42]/30 bg-[#1a130c] p-2.5 text-[11px] leading-relaxed text-[#ffd7b0]">
+                  {customGlbUrl
+                    ? 'Custom imported GLB models do not expose standardized paint, wheel, or trim groups. Controls are disabled so no changes are faked.'
+                    : 'This fallback vehicle model is single-mesh. Wheel swaps, interior trim, and spoiler toggles require GT-R8 Apex or Volta E-RS.'}
+                </div>
+              )}
+
+              {/* Paint Surface Finish */}
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-white/55">
+                  Paint Surface Finish
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {FINISH_TYPES.map((ft) => (
+                    <button
+                      key={ft.id}
+                      type="button"
+                      disabled={!customizationSupported}
+                      onClick={() => setPaintFinishType(ft.id)}
+                      className={`min-h-[34px] rounded-md border px-1.5 text-[11px] font-medium transition-colors ${
+                        paintFinishType === ft.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                          : 'border-white/12 text-white/70 hover:border-white/30'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      {ft.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Paint Colour */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-white/55">Body Colour</span>
+                  <span className="text-[11px] text-white/75">{selectedFinish.name}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {vehicle.availableFinishes.map((swatch) => (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      disabled={!customizationSupported}
+                      onClick={() => setSelectedFinish(swatch)}
+                      title={swatch.name}
+                      style={{ backgroundColor: swatch.hex }}
+                      className={`h-7 w-7 rounded-full border transition-transform ${
+                        selectedFinish.id === swatch.id
+                          ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/45'
+                          : 'border-white/25 hover:scale-105'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Wheel Style */}
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-white/55">
+                  Wheel & Rim Design
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {WHEEL_STYLES.map((ws) => (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      disabled={!customizationSupported}
+                      onClick={() => setWheelStyle(ws.id)}
+                      className={`min-h-[34px] rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                        wheelStyle === ws.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                          : 'border-white/12 text-white/70 hover:border-white/30'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      {ws.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Interior Trim Colour */}
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-white/55">
+                  Interior Upholstery
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {INTERIOR_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!customizationSupported}
+                      onClick={() => setInteriorColor(opt.id)}
+                      className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-[10px] font-medium transition-colors ${
+                        interiorColor === opt.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-white'
+                          : 'border-white/12 text-white/65 hover:border-white/30'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      <span
+                        style={{ backgroundColor: opt.hex }}
+                        className="h-4 w-4 rounded-full border border-white/25"
+                      />
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Rear Aero Wing Toggle */}
+              <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+                <div>
+                  <div className="text-xs font-medium text-white">Rear Aero Spoiler</div>
+                  <div className="text-[10px] text-white/45">
+                    Swan-neck carbon wing assembly
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!customizationSupported}
+                  onClick={() => setSpoilerVisible((p) => !p)}
+                  className={`min-h-[30px] rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
+                    spoilerVisible
+                      ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                      : 'border-white/15 text-white/60'
+                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  {spoilerVisible ? 'Installed' : 'Removed'}
+                </button>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                {onSaveConfig && (
+                  <button
+                    type="button"
+                    disabled={!customizationSupported}
+                    onClick={handleSaveCurrentConfig}
+                    className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00F0FF] px-3 text-xs font-semibold text-[#070709] transition-colors hover:bg-[#5ef6ff] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {configSavedNotice ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Saved to Garage</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-3.5 w-3.5" />
+                        <span>Save Build</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetConfiguration}
+                  title="Reset configuration"
+                  className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/15 px-3 text-xs font-medium text-white/85 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-5">
+              {/* Studio Lighting Presets */}
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/55">
+                  Lighting Environment
+                </div>
+                <div className="space-y-1.5">
+                  {STUDIO_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setLightingPreset(preset.id)}
+                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
+                        lightingPreset === preset.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/14 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-medium">{preset.label}</div>
+                        <div className="text-[10px] text-white/45">{preset.desc}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Graphics Quality (Low-End GPU Support) */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-white/55">Graphics Quality</span>
+                  <span className="font-mono-tech text-[10px] text-white/45">
+                    {lowPerformanceMode ? 'Low-End Active' : 'Standard DPR'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {GRAPHICS_MODES.map((gm) => (
+                    <button
+                      key={gm.id}
+                      type="button"
+                      onClick={() => setGraphicsMode(gm.id)}
+                      className={`min-h-[34px] rounded-md border text-xs font-medium transition-colors ${
+                        activeGraphicsMode === gm.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                          : 'border-white/12 text-white/70 hover:border-white/30'
+                      }`}
+                    >
+                      {gm.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[10px] leading-relaxed text-white/45">
+                  Low mode locks DPR to 1, disables dynamic shadows, and reduces reflection resolution for smoother frame rates on older GPUs (e.g. GT 610 / Intel Core i3).
+                </p>
+              </div>
+
+              {/* Part Visibility Toggles */}
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/55">
+                  Assembly Visibility
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['exterior', 'Exterior'],
+                      ['engine', 'Engine'],
+                      ['braking', 'Braking'],
+                      ['interior', 'Interior'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = partVisibility[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          setPartVisibility((prev) => ({ ...prev, [key]: !prev[key] }))
+                        }
+                        className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-white/25 bg-white/12 text-white'
+                            : 'border-white/10 bg-transparent text-white/40 line-through'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quick Mode Switches */}
+              <div>
+                <div className="mb-2 text-xs font-medium text-white/55">Display Modes</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCutawayMode((p) => !p)}
+                    className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      cutawayMode
+                        ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                        : 'border-white/12 text-white/75 hover:border-white/30'
+                    }`}
+                  >
+                    X-Ray Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelsOpen((p) => !p)}
+                    className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      panelsOpen
+                        ? 'border-[#FF6B00] bg-[#FF6B00]/22 text-[#FF9D42]'
+                        : 'border-white/12 text-white/75 hover:border-white/30'
+                    }`}
+                  >
+                    {panelsOpen ? 'Close Panels' : 'Open Panels'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLabels((p) => !p)}
+                    className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      showLabels
+                        ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                        : 'border-white/12 text-white/75 hover:border-white/30'
+                    }`}
+                  >
+                    Part Labels
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForce2DFallback((p) => !p)}
+                    className="min-h-[36px] rounded-lg border border-white/12 px-2.5 py-1.5 text-xs font-medium text-white/75 hover:border-white/30"
+                  >
+                    2D View
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

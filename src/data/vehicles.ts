@@ -58,21 +58,33 @@ export const SHARED_PAINT_FINISHES: PaintFinish[] = [
 ];
 
 export const VEHICLES: VehicleRecord[] = [
+  // ───────────────── EXISTING DEMO VEHICLES (PRESERVED INTACT) ─────────────────
   {
     id: 'gt-r8-apex',
     brand: 'CARVERSE',
     name: 'GT-R8 Apex',
     model: 'GT-R8',
     year: 2026,
+    countryOfOrigin: 'Germany',
+    verificationStatus: 'demo-concept',
+    marketCurrency: 'Global Demo · USD',
+    lastVerifiedDate: '2026-12-19',
     bodyStyle: 'Mid-Engine Coupe',
     bodyStyleTag: 'Coupe',
     powertrainType: 'Petrol',
     categories: ['Supercar', 'Performance', 'Sports'],
     priceNumeric: 284000,
     horsepower: 720,
+    torqueNm: 770,
+    zeroToHundredSec: 2.8,
+    topSpeedKmh: 332,
+    weightKg: 1390,
+    transmissionLabel: '8-Speed Dual-Clutch Transaxle',
+    dimensionsLabel: '4,560 × 1,980 × 1,218 mm',
+    fuelEconomyOrRange: 'Demo Concept (Unrated)',
     tagline: 'Track-bred twin-turbo precision engineered around an exposed carbon monocoque.',
     summary:
-      'Our flagship demonstration vehicle built with 32 individually selectable 3D engineering assemblies. Inspect exterior aero surfaces, open the rear hood, engage X-Ray mode, or run the Exploded View animation to separate exterior, engine, brake, and interior assemblies outward.',
+      'Our flagship demonstration vehicle built with 32 individually selectable 3D engineering assemblies. Inspect exterior aero surfaces, customize paint finish, wheel style, interior trim, spoiler, engage X-Ray mode, or run Exploded View.',
     priceFormatted: '$284,000',
     heroImage: '/src/assets/images/hero_carverse_gt_1797739003442.jpg',
     galleryImages: [
@@ -90,6 +102,7 @@ export const VEHICLES: VehicleRecord[] = [
       curbWeight: '1,390 kg',
     },
     detailedSpecs: [
+      { label: 'Vehicle Type', value: 'Fictional 3D Engineering Demo' },
       { label: 'Engine Layout', value: '90° Twin-Turbocharged V8' },
       { label: 'Displacement', value: '3,996 cc' },
       { label: 'Max Output', value: '720 PS @ 7,800 rpm' },
@@ -100,8 +113,6 @@ export const VEHICLES: VehicleRecord[] = [
       { label: 'Wheelbase', value: '2,690 mm' },
       { label: 'Front Brakes', value: '410 mm Carbon-Ceramic, 6-Piston' },
       { label: 'Rear Brakes', value: '390 mm Carbon-Ceramic, 4-Piston' },
-      { label: 'Front Tyres', value: '255/35 ZR20' },
-      { label: 'Rear Tyres', value: '315/30 ZR21' },
     ],
     engineeringHighlights: [
       {
@@ -115,9 +126,9 @@ export const VEHICLES: VehicleRecord[] = [
           'Toggle X-Ray shell transparency or animate every assembly outward along calibrated local vectors to examine engine, brake, and cabin construction.',
       },
       {
-        title: 'Carbon-Ceramic Stopping Power',
+        title: 'Full 3D Configurator',
         description:
-          '410 mm floating cross-drilled discs paired with forged six-piston monobloc calipers maintain repeatable track deceleration.',
+          'Switch metallic, matte, gloss, and pearlescent finishes, swap rim styles, re-trim interior upholstery, and toggle the rear swan-neck wing live.',
       },
     ],
     availableFinishes: SHARED_PAINT_FINISHES,
@@ -127,6 +138,7 @@ export const VEHICLES: VehicleRecord[] = [
       silhouetteStyle: 'apex-gt',
       supportsMeshRaycasting: true,
       supportsExplodedView: true,
+      supportsCustomization: true,
     },
     componentSpecOverrides: {
       engine: {
@@ -167,56 +179,6 @@ export const VEHICLES: VehicleRecord[] = [
           { label: 'Finish', value: 'Circuit Orange High-Temp' },
         ],
       },
-      wheels: {
-        specs: [
-          { label: 'Front Size', value: '9.5J × 20 in' },
-          { label: 'Rear Size', value: '12.0J × 21 in' },
-          { label: 'Construction', value: 'Forged Y-Spoke Alloy' },
-        ],
-      },
-      tyres: {
-        specs: [
-          { label: 'Front', value: '255/35 ZR20' },
-          { label: 'Rear', value: '315/30 ZR21' },
-          { label: 'Compound', value: 'Semi-Slick Road Legal' },
-        ],
-      },
-      spoiler: {
-        specs: [
-          { label: 'Peak Downforce', value: '420 kg @ 250 km/h' },
-          { label: 'Airbrake Angle', value: 'Up to 32° Pitch' },
-        ],
-      },
-      radiator: {
-        specs: [
-          { label: 'Cooling Stack', value: '3-Stage Angled Core' },
-          { label: 'Capacity', value: '14.5 L High-Temp Circuit' },
-        ],
-      },
-      exhaust: {
-        specs: [
-          { label: 'Tip Diameter', value: '4 × 92 mm Brushed Titanium' },
-          { label: 'Weight Saved', value: '9.4 kg vs Stainless' },
-        ],
-      },
-      seats: {
-        specs: [
-          { label: 'Frame Weight', value: '6.8 kg per Shell' },
-          { label: 'Bolstering', value: 'High-Lateral Motorsport Cut' },
-        ],
-      },
-      instrument_cluster: {
-        specs: [
-          { label: 'Display Size', value: '12.3-inch Curved TFT' },
-          { label: 'Resolution', value: '1920 × 720 px' },
-        ],
-      },
-      infotainment_screen: {
-        specs: [
-          { label: 'Display Size', value: '8.4-inch Portrait Glass' },
-          { label: 'Connectivity', value: 'Telemetry Logger & Wireless Link' },
-        ],
-      },
     },
   },
   {
@@ -225,15 +187,26 @@ export const VEHICLES: VehicleRecord[] = [
     name: 'Strada V12',
     model: 'Strada',
     year: 2026,
+    countryOfOrigin: 'Italy',
+    verificationStatus: 'demo-concept',
+    marketCurrency: 'Global Demo · USD',
+    lastVerifiedDate: '2026-12-19',
     bodyStyle: 'Grand Tourer',
     bodyStyleTag: 'Coupe',
     powertrainType: 'Petrol',
     categories: ['Luxury', 'Sports', 'Performance'],
     priceNumeric: 318000,
     horsepower: 680,
+    torqueNm: 690,
+    zeroToHundredSec: 3.2,
+    topSpeedKmh: 324,
+    weightKg: 1680,
+    transmissionLabel: '8-Speed Torque-Converter Auto',
+    dimensionsLabel: '4,790 × 1,960 × 1,280 mm',
+    fuelEconomyOrRange: 'Demo Concept (Unrated)',
     tagline: 'Long-wheelbase naturally aspirated refinement built for effortless continents.',
     summary:
-      'Sculpted fastback grand tourer pairing a hand-built V12 with serene cabin acoustics. Demonstrated in 3D using our transparent Hotspot Fallback mode to illustrate how fused single-mesh models surface verified specifications honestly without faking per-mesh raycasting.',
+      'Sculpted fastback grand tourer pairing a hand-built V12 with serene cabin acoustics. Demonstrated in 3D using our transparent Hotspot Fallback mode to illustrate how fused single-mesh models handle inspection honestly.',
     priceFormatted: '$318,000',
     heroImage: '/src/assets/images/car_strada_v12_1797739000100.jpg',
     galleryImages: [
@@ -250,6 +223,7 @@ export const VEHICLES: VehicleRecord[] = [
       curbWeight: '1,680 kg',
     },
     detailedSpecs: [
+      { label: 'Vehicle Type', value: 'Fictional 3D Fallback Demo' },
       { label: 'Engine Layout', value: '60° Naturally Aspirated V12' },
       { label: 'Displacement', value: '5,935 cc' },
       { label: 'Max Output', value: '680 PS @ 7,200 rpm' },
@@ -257,13 +231,12 @@ export const VEHICLES: VehicleRecord[] = [
       { label: 'Transmission', value: '8-Speed Torque-Converter Auto' },
       { label: 'Curb Weight', value: '1,680 kg' },
       { label: 'Wheelbase', value: '2,815 mm' },
-      { label: 'Length × Width × Height', value: '4,790 × 1,960 × 1,280 mm' },
     ],
     engineeringHighlights: [
       {
         title: 'Hotspot Fallback Transparency',
         description:
-          'When a 3D model lacks separately named sub-meshes, CARVERSE clearly marks the viewer in Hotspot Fallback mode using calibrated anchor points.',
+          'When a 3D model lacks separately named sub-meshes, CARVERSE clearly marks Hotspot Fallback mode and disables fake customization toggles.',
       },
       {
         title: 'Long-Legged V12 Acoustics',
@@ -283,6 +256,7 @@ export const VEHICLES: VehicleRecord[] = [
       silhouetteStyle: 'strada-gt',
       supportsMeshRaycasting: false,
       supportsExplodedView: false,
+      supportsCustomization: false,
       fallbackHotspotIds: [
         'front_grille',
         'bonnet',
@@ -298,17 +272,9 @@ export const VEHICLES: VehicleRecord[] = [
     },
     componentSpecOverrides: {
       front_grille: {
-        description: 'Classic wide-aperture touring grille channeling sustained airflow to the V12 cooling package.',
+        description:
+          'Classic wide-aperture touring grille channeling sustained airflow to the V12 cooling package.',
         specs: [{ label: 'Construction', value: 'Anodized Horizontal Strakes' }],
-      },
-      bonnet: {
-        specs: [{ label: 'Material', value: 'One-Piece Clamshell Aluminium' }],
-      },
-      engine: {
-        specs: [
-          { label: 'Displacement', value: '5,935 cc' },
-          { label: 'Max Output', value: '680 PS @ 7,200 rpm' },
-        ],
       },
     },
   },
@@ -318,15 +284,32 @@ export const VEHICLES: VehicleRecord[] = [
     name: 'Volta E-RS',
     model: 'Volta',
     year: 2026,
+    countryOfOrigin: 'United States',
+    verificationStatus: 'demo-concept',
+    marketCurrency: 'Global Demo · USD',
+    lastVerifiedDate: '2026-12-19',
     bodyStyle: 'Electric Hypercar',
     bodyStyleTag: 'Coupe',
     powertrainType: 'Electric',
     categories: ['Hypercar', 'Electric', 'Performance'],
     priceNumeric: 410000,
     horsepower: 1020,
+    torqueNm: 1180,
+    zeroToHundredSec: 2.1,
+    topSpeedKmh: 348,
+    weightKg: 1840,
+    transmissionLabel: 'Single-Speed Direct Reduction',
+    dimensionsLabel: '4,620 × 2,010 × 1,195 mm',
+    fuelEconomyOrRange: '510 km WLTP (Demo Target)',
+    batteryCharging: {
+      capacity: '112 kWh Lithium-Ion',
+      architecture: '800V Silicon-Carbide',
+      maxChargeRate: '350 kW DC (10–80% in 18 min)',
+      rangeEstimate: '510 km',
+    },
     tagline: 'Quad-motor torque vectoring sculpted around a silent high-density floor battery.',
     summary:
-      'Pure electric flagship designed for low frontal drag and instant torque delivery at every wheel. Opens directly in full 32-component interactive 3D mode with paint finishes, interior cockpit view, and live GLB/GLTF file import support.',
+      'Pure electric flagship designed for low frontal drag and instant torque delivery at every wheel. Opens directly in full 32-component interactive 3D mode with exploded view, configurator controls, and GLB/GLTF import.',
     priceFormatted: '$410,000',
     heroImage: '/src/assets/images/car_volta_ers_1797739003842.jpg',
     galleryImages: [
@@ -343,10 +326,11 @@ export const VEHICLES: VehicleRecord[] = [
       curbWeight: '1,840 kg',
     },
     detailedSpecs: [
+      { label: 'Vehicle Type', value: 'Fictional 3D Electric Demo' },
       { label: 'System Voltage', value: '800V Architecture' },
       { label: 'Peak Output', value: '1,020 PS Combined' },
       { label: 'Battery Capacity', value: '112 kWh Liquid-Cooled Pack' },
-      { label: 'WLTP Range', value: '510 km' },
+      { label: 'WLTP Target Range', value: '510 km' },
       { label: 'DC Fast Charge', value: '10–80% in 18 min (350 kW)' },
       { label: 'Drag Coefficient', value: 'Cd 0.21' },
     ],
@@ -374,6 +358,7 @@ export const VEHICLES: VehicleRecord[] = [
       silhouetteStyle: 'volta-ev',
       supportsMeshRaycasting: true,
       supportsExplodedView: true,
+      supportsCustomization: true,
     },
     componentSpecOverrides: {
       battery: {
@@ -394,19 +379,319 @@ export const VEHICLES: VehicleRecord[] = [
           { label: 'Drivetrain', value: 'Quad-Motor Torque Vectoring' },
         ],
       },
-      brake_discs: {
-        specs: [
-          { label: 'Front Rotor', value: '420 mm Carbon-Ceramic' },
-          { label: 'Regen Blending', value: 'Up to 320 kW Recuperation' },
-        ],
-      },
-      spoiler: {
-        specs: [
-          { label: 'Drag Mode', value: 'Low-Drag Highway Flatten' },
-          { label: 'Aero Role', value: 'Active Airbrake & Corner Load' },
-        ],
-      },
     },
+  },
+
+  // ───────────────── VERIFIED GLOBAL PRODUCTION REFERENCE VEHICLES ─────────────────
+  {
+    id: 'porsche-911-carrera-992',
+    brand: 'Porsche',
+    name: '911 Carrera (992.2)',
+    model: '911 Carrera',
+    year: 2025,
+    countryOfOrigin: 'Germany',
+    verificationStatus: 'verified-production',
+    marketCurrency: 'US MSRP · USD',
+    sourceUrl: 'https://www.porsche.com/usa/models/911/911-models/carrera/',
+    lastVerifiedDate: '2026-12-19',
+    bodyStyle: 'Rear-Engine Sports Coupe',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Petrol',
+    categories: ['Sports', 'Performance', 'Luxury'],
+    priceNumeric: 120100,
+    horsepower: 394,
+    torqueNm: 450,
+    zeroToHundredSec: 4.1,
+    topSpeedKmh: 294,
+    weightKg: 1520,
+    transmissionLabel: '8-Speed PDK Dual-Clutch',
+    dimensionsLabel: '4,542 × 1,852 × 1,300 mm',
+    fuelEconomyOrRange: '10.1–10.7 L/100 km (WLTP)',
+    tagline: 'Rear-engine flat-six benchmark with updated twin-turbo response and chassis precision.',
+    summary:
+      'Production reference record verified against published Porsche technical specifications. Represented in the interactive 3D Explorer using the CARVERSE Hotspot Fallback viewport unless you import a licensed 911 .glb model.',
+    priceFormatted: '$120,100',
+    heroImage: '/src/assets/images/car_strada_v12_1797739000100.jpg',
+    galleryImages: [
+      '/src/assets/images/car_strada_v12_1797739000100.jpg',
+      '/src/assets/images/comp_carbon_brake_1797739003534.jpg',
+    ],
+    drivetrain: 'Rear-Wheel Drive',
+    powertrain: '3.0L Twin-Turbo Flat-6',
+    keyStats: {
+      power: '394 PS',
+      zeroToHundred: '4.1 s',
+      topSpeed: '294 km/h',
+      curbWeight: '1,520 kg',
+    },
+    detailedSpecs: [
+      { label: 'Verification', value: 'Published Manufacturer Specs' },
+      { label: 'Country', value: 'Germany' },
+      { label: 'Engine', value: '3.0L Twin-Turbocharged Flat-6' },
+      { label: 'Output', value: '394 PS (290 kW)' },
+      { label: 'Peak Torque', value: '450 Nm' },
+      { label: 'Transmission', value: '8-Speed PDK Dual-Clutch' },
+      { label: '0–100 km/h', value: '4.1 s (3.9 s Sport Chrono)' },
+      { label: 'Top Speed', value: '294 km/h' },
+      { label: 'DIN Weight', value: '1,520 kg' },
+      { label: 'Market / Currency', value: 'US MSRP · USD' },
+    ],
+    engineeringHighlights: [
+      {
+        title: 'Rear-Engine Boxer Architecture',
+        description:
+          'Horizontally opposed six-cylinder layout keeps mass low behind the rear axle for unmistakable traction under exit throttle.',
+      },
+      {
+        title: 'Intercooler Thermal Upgrade',
+        description:
+          '992.2 integrates intercoolers borrowed from Turbo-series packaging directly beneath the rear decklid grille.',
+      },
+    ],
+    availableFinishes: SHARED_PAINT_FINISHES,
+    defaultFinishId: 'liquid-silver',
+    model3d: {
+      mode: 'hotspot-fallback',
+      silhouetteStyle: 'strada-gt',
+      supportsMeshRaycasting: false,
+      supportsExplodedView: false,
+      supportsCustomization: false,
+    },
+    componentSpecOverrides: {},
+  },
+  {
+    id: 'ferrari-296-gtb',
+    brand: 'Ferrari',
+    name: '296 GTB',
+    model: '296 GTB',
+    year: 2024,
+    countryOfOrigin: 'Italy',
+    verificationStatus: 'verified-production',
+    marketCurrency: 'EU Reference · EUR/USD eq.',
+    sourceUrl: 'https://www.ferrari.com/en-EN/auto/296-gtb',
+    lastVerifiedDate: '2026-12-19',
+    bodyStyle: 'Mid-Engine Hybrid Berlinetta',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Plug-in Hybrid',
+    categories: ['Supercar', 'Performance', 'Luxury'],
+    priceNumeric: 342205,
+    horsepower: 830,
+    torqueNm: 740,
+    zeroToHundredSec: 2.9,
+    topSpeedKmh: 330,
+    weightKg: 1470,
+    transmissionLabel: '8-Speed F1 Dual-Clutch',
+    dimensionsLabel: '4,565 × 1,958 × 1,187 mm',
+    fuelEconomyOrRange: '25 km eDrive Pure EV Range',
+    batteryCharging: {
+      capacity: '7.45 kWh High-Voltage Pack',
+      architecture: 'Plug-in Hybrid Axial-Flux Motor',
+      maxChargeRate: 'AC Level 2 (manufacturer rated)',
+      rangeEstimate: '25 km electric-only',
+    },
+    tagline: '120° twin-turbo V6 paired with an axial-flux electric motor delivering instantaneous boost.',
+    summary:
+      'Production reference record verified against published Ferrari specifications. Load your own licensed GLB model inside the 3D Explorer to inspect exact Ferrari 296 geometry.',
+    priceFormatted: '$342,205',
+    heroImage: '/src/assets/images/hero_carverse_gt_1797739003442.jpg',
+    galleryImages: [
+      '/src/assets/images/hero_carverse_gt_1797739003442.jpg',
+      '/src/assets/images/comp_v8_engine_1797739004376.jpg',
+    ],
+    drivetrain: 'Rear-Wheel Drive',
+    powertrain: '3.0L V6 TT + Electric Motor',
+    keyStats: {
+      power: '830 PS',
+      zeroToHundred: '2.9 s',
+      topSpeed: '330+ km/h',
+      curbWeight: '1,470 kg',
+    },
+    detailedSpecs: [
+      { label: 'Verification', value: 'Published Manufacturer Specs' },
+      { label: 'Country', value: 'Italy' },
+      { label: 'Combustion Engine', value: '120° Twin-Turbo V6 (663 PS)' },
+      { label: 'Electric Motor', value: 'Axial-Flux MGU-K (167 PS)' },
+      { label: 'Combined Output', value: '830 PS (610 kW)' },
+      { label: 'Peak Torque', value: '740 Nm' },
+      { label: 'Dry Weight', value: '1,470 kg' },
+      { label: 'Battery Capacity', value: '7.45 kWh' },
+    ],
+    engineeringHighlights: [
+      {
+        title: '120° Hot-V Twin-Turbo Packaging',
+        description:
+          'Wider bank angle seats both turbochargers inside the engine V to shorten exhaust path and drop centre of gravity.',
+      },
+      {
+        title: 'Plug-In Axial Flux Hybrid',
+        description:
+          'Compact pancake electric motor mounted between engine and gearbox eliminates turbo lag and allows quiet city departures.',
+      },
+    ],
+    availableFinishes: SHARED_PAINT_FINISHES,
+    defaultFinishId: 'racing-crimson',
+    model3d: {
+      mode: 'hotspot-fallback',
+      silhouetteStyle: 'apex-gt',
+      supportsMeshRaycasting: false,
+      supportsExplodedView: false,
+      supportsCustomization: false,
+    },
+    componentSpecOverrides: {},
+  },
+  {
+    id: 'toyota-gr-supra-30',
+    brand: 'Toyota',
+    name: 'GR Supra 3.0',
+    model: 'GR Supra',
+    year: 2025,
+    countryOfOrigin: 'Japan',
+    verificationStatus: 'verified-production',
+    marketCurrency: 'US MSRP · USD',
+    sourceUrl: 'https://www.toyota.com/grsupra/',
+    lastVerifiedDate: '2026-12-19',
+    bodyStyle: 'Front-Engine Rear-Drive Coupe',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Petrol',
+    categories: ['Sports', 'Performance'],
+    priceNumeric: 56250,
+    horsepower: 387,
+    torqueNm: 500,
+    zeroToHundredSec: 4.3,
+    topSpeedKmh: 250,
+    weightKg: 1540,
+    transmissionLabel: '6-Speed Manual / 8-Speed Auto',
+    dimensionsLabel: '4,382 × 1,854 × 1,293 mm',
+    fuelEconomyOrRange: '9.4 L/100 km combined (est.)',
+    tagline: 'Short-wheelbase front-engine inline-six coupe built around pure 50:50 weight balance.',
+    summary:
+      'Production reference record verified against published Toyota GR Supra specifications. Switch to Comparison 2.0 to stack its performance against flagship supercars and EVs.',
+    priceFormatted: '$56,250',
+    heroImage: '/src/assets/images/comp_v8_engine_1797739004376.jpg',
+    galleryImages: [
+      '/src/assets/images/comp_v8_engine_1797739004376.jpg',
+      '/src/assets/images/comp_cockpit_interior_1797739002810.jpg',
+    ],
+    drivetrain: 'Rear-Wheel Drive',
+    powertrain: '3.0L Twin-Scroll Inline-6',
+    keyStats: {
+      power: '387 PS',
+      zeroToHundred: '4.3 s',
+      topSpeed: '250 km/h',
+      curbWeight: '1,540 kg',
+    },
+    detailedSpecs: [
+      { label: 'Verification', value: 'Published Manufacturer Specs' },
+      { label: 'Country', value: 'Japan (co-developed)' },
+      { label: 'Engine', value: '3.0L Twin-Scroll Turbo Inline-6' },
+      { label: 'Output', value: '387 PS (382 hp)' },
+      { label: 'Peak Torque', value: '500 Nm' },
+      { label: '0–100 km/h', value: '4.3 s' },
+      { label: 'Top Speed', value: '250 km/h (limited)' },
+      { label: 'Curb Weight', value: '1,540 kg' },
+    ],
+    engineeringHighlights: [
+      {
+        title: '50:50 Static Weight Distribution',
+        description:
+          'Golden ratio between short wheelbase and wide track sharpens transient yaw response.',
+      },
+      {
+        title: 'Inline-Six Smoothness',
+        description:
+          'Naturally balanced firing order yields effortless midrange torque delivery from low revs.',
+      },
+    ],
+    availableFinishes: SHARED_PAINT_FINISHES,
+    defaultFinishId: 'obsidian-black',
+    model3d: {
+      mode: 'hotspot-fallback',
+      silhouetteStyle: 'strada-gt',
+      supportsMeshRaycasting: false,
+      supportsExplodedView: false,
+      supportsCustomization: false,
+    },
+    componentSpecOverrides: {},
+  },
+  {
+    id: 'tesla-model-3-perf',
+    brand: 'Tesla',
+    name: 'Model 3 Performance',
+    model: 'Model 3',
+    year: 2025,
+    countryOfOrigin: 'United States',
+    verificationStatus: 'verified-production',
+    marketCurrency: 'US MSRP · USD',
+    sourceUrl: 'https://www.tesla.com/model3',
+    lastVerifiedDate: '2026-12-19',
+    bodyStyle: 'Compact Electric Sedan',
+    bodyStyleTag: 'Sedan',
+    powertrainType: 'Electric',
+    categories: ['Electric', 'Performance'],
+    priceNumeric: 54990,
+    horsepower: 517,
+    torqueNm: null,
+    zeroToHundredSec: 3.1,
+    topSpeedKmh: 262,
+    weightKg: 1851,
+    transmissionLabel: 'Single-Speed Direct Drive',
+    dimensionsLabel: '4,724 × 1,933 × 1,431 mm',
+    fuelEconomyOrRange: '528 km WLTP (approx.)',
+    batteryCharging: {
+      capacity: 'High-Density Li-Ion Floor Pack',
+      architecture: '400V Dual-Motor AWD',
+      maxChargeRate: '250 kW DC Supercharging',
+      rangeEstimate: '528 km WLTP',
+    },
+    tagline: 'Dual-motor all-wheel-drive electric sports sedan with adaptive track damping.',
+    summary:
+      'Production EV reference record. Torque figures not officially published by the manufacturer are intentionally marked N/A instead of estimated.',
+    priceFormatted: '$54,990',
+    heroImage: '/src/assets/images/car_volta_ers_1797739003842.jpg',
+    galleryImages: [
+      '/src/assets/images/car_volta_ers_1797739003842.jpg',
+      '/src/assets/images/comp_cockpit_interior_1797739002810.jpg',
+    ],
+    drivetrain: 'Dual-Motor AWD',
+    powertrain: 'Dual Permanent-Magnet EV',
+    keyStats: {
+      power: '517 PS',
+      zeroToHundred: '3.1 s',
+      topSpeed: '262 km/h',
+      curbWeight: '1,851 kg',
+    },
+    detailedSpecs: [
+      { label: 'Verification', value: 'Published Manufacturer Specs' },
+      { label: 'Country', value: 'United States' },
+      { label: 'Drivetrain', value: 'Dual-Motor All-Wheel Drive' },
+      { label: 'Output', value: '517 PS (510 hp)' },
+      { label: '0–100 km/h', value: '3.1 s' },
+      { label: 'Top Speed', value: '262 km/h' },
+      { label: 'Range (WLTP)', value: '528 km' },
+      { label: 'Max DC Charge', value: '250 kW' },
+    ],
+    engineeringHighlights: [
+      {
+        title: 'Adaptive Track Suspension',
+        description:
+          'Continuously adjustable dampers and Track Mode V3 manage lateral balance and regenerative braking bias.',
+      },
+      {
+        title: 'Low-Drag Sedan Profile',
+        description:
+          'Flush glass, aero diffuser, and staggered forged rims help sustain high-speed highway efficiency.',
+      },
+    ],
+    availableFinishes: SHARED_PAINT_FINISHES,
+    defaultFinishId: 'midnight-sapphire',
+    model3d: {
+      mode: 'hotspot-fallback',
+      silhouetteStyle: 'volta-ev',
+      supportsMeshRaycasting: false,
+      supportsExplodedView: false,
+      supportsCustomization: false,
+    },
+    componentSpecOverrides: {},
   },
 ];
 

@@ -1,30 +1,36 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
+import type { AppViewRoute } from '../types/car';
 
 interface NavbarProps {
-  activeSection: 'home' | 'detail' | 'compare';
-  onNavigateHome: () => void;
-  onNavigateCompare: () => void;
+  activeSection: AppViewRoute;
+  favoriteCount: number;
+  onNavigate: (route: AppViewRoute) => void;
   onOpenExplorer: () => void;
 }
 
 export function Navbar({
   activeSection,
-  onNavigateHome,
-  onNavigateCompare,
+  favoriteCount,
+  onNavigate,
   onOpenExplorer,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const scrollToId = (id: string) => {
+  const go = (route: AppViewRoute) => {
+    setMobileMenuOpen(false);
+    onNavigate(route);
+  };
+
+  const scrollToShowroom = () => {
     setMobileMenuOpen(false);
     if (activeSection !== 'home') {
-      onNavigateHome();
+      onNavigate('home');
       setTimeout(() => {
-        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+        document.getElementById('showroom')?.scrollIntoView({ behavior: 'smooth' });
       }, 60);
     } else {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('showroom')?.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
@@ -34,49 +40,61 @@ export function Navbar({
         {/* Zone 1: Single-line Brand wordmark */}
         <button
           type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            onNavigateHome();
-          }}
+          onClick={() => go('home')}
           className="font-display text-lg font-semibold tracking-[0.14em] text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
         >
           CARVERSE
         </button>
 
-        {/* Zone 2: 4 clean single-line navigation links (desktop) */}
+        {/* Zone 2: 5 clean single-line navigation links (desktop) */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-7 text-sm font-medium text-white/65 md:flex"
+          className="hidden items-center gap-6 text-sm font-medium text-white/65 md:flex lg:gap-7"
         >
           <button
             type="button"
-            onClick={() => scrollToId('showroom')}
-            className="transition-colors hover:text-white whitespace-nowrap shrink-0"
+            onClick={scrollToShowroom}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'home' ? 'text-white' : 'hover:text-white'
+            }`}
           >
             Showroom
           </button>
           <button
             type="button"
-            onClick={() => scrollToId('engineering')}
-            className="transition-colors hover:text-white whitespace-nowrap shrink-0"
-          >
-            Engineering
-          </button>
-          <button
-            type="button"
-            onClick={onOpenExplorer}
-            className="transition-colors hover:text-white whitespace-nowrap shrink-0"
-          >
-            3D Studio
-          </button>
-          <button
-            type="button"
-            onClick={onNavigateCompare}
+            onClick={() => go('compare')}
             className={`transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'compare' ? 'text-white' : 'hover:text-white'
             }`}
           >
             Compare
+          </button>
+          <button
+            type="button"
+            onClick={() => go('lab')}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'lab' ? 'text-white' : 'hover:text-white'
+            }`}
+          >
+            Eng Lab
+          </button>
+          <button
+            type="button"
+            onClick={() => go('garage')}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'garage' ? 'text-white' : 'hover:text-white'
+            }`}
+          >
+            Garage{favoriteCount > 0 ? ` (${favoriteCount})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => go('news')}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'news' ? 'text-white' : 'hover:text-white'
+            }`}
+          >
+            News
           </button>
         </nav>
 
@@ -103,46 +121,61 @@ export function Navbar({
         </div>
       </div>
 
-      {/* Responsive mobile drawer menu */}
+      {/* Responsive mobile drawer menu with all platform sections */}
       {mobileMenuOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="animate-fade-fast border-t border-white/8 bg-[#0b0d12] px-5 py-4 md:hidden"
+          className="animate-fade-fast border-t border-white/8 bg-[#0b0d12] px-5 py-3 md:hidden"
         >
           <div className="flex flex-col divide-y divide-white/8 text-sm">
             <button
               type="button"
-              onClick={() => scrollToId('showroom')}
+              onClick={scrollToShowroom}
               className="py-3 text-left font-medium text-white/80 hover:text-white"
             >
               Showroom
             </button>
             <button
               type="button"
-              onClick={() => scrollToId('engineering')}
+              onClick={() => go('explorer')}
               className="py-3 text-left font-medium text-white/80 hover:text-white"
             >
-              Engineering
+              Global Explorer
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenExplorer();
-              }}
+              onClick={() => go('compare')}
               className="py-3 text-left font-medium text-white/80 hover:text-white"
             >
-              3D Studio
+              Comparison 2.0
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onNavigateCompare();
-              }}
+              onClick={() => go('lab')}
               className="py-3 text-left font-medium text-white/80 hover:text-white"
             >
-              Compare
+              Engineering Lab
+            </button>
+            <button
+              type="button"
+              onClick={() => go('sound')}
+              className="py-3 text-left font-medium text-white/80 hover:text-white"
+            >
+              Sound Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => go('garage')}
+              className="py-3 text-left font-medium text-white/80 hover:text-white"
+            >
+              My Garage{favoriteCount > 0 ? ` (${favoriteCount})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => go('news')}
+              className="py-3 text-left font-medium text-white/80 hover:text-white"
+            >
+              News &amp; Launches
             </button>
           </div>
         </nav>
