@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
-import { ArrowRight, Box, ChevronRight, Layers, Scan, Upload } from 'lucide-react';
+import { ArrowRight, Box, ChevronRight, Expand, Layers, Scan, Upload } from 'lucide-react';
 import { Navbar } from './components/Navbar';
+import { ShowroomSection } from './components/ShowroomSection';
 import { VehicleDetailView } from './components/VehicleDetailView';
 import { VEHICLES } from './data/vehicles';
 import type { VehicleRecord } from './types/car';
@@ -20,11 +21,29 @@ function ViewerLoaderOverlay() {
         Initializing 3D Showroom…
       </p>
       <p className="mt-1 text-xs text-white/45">
-        Preparing geometry, PBR materials, and raycast mapping
+        Preparing exploded hierarchy, PBR materials, and raycast mapping
       </p>
     </div>
   );
 }
+
+const EXPLODED_STUDIES = [
+  {
+    src: '/assets/aistudio/image_590eae4c.png',
+    title: 'Dark Cinematic Studio',
+    caption: 'Symmetrical suspension, brake, exhaust, and drivetrain separation on obsidian floor.',
+  },
+  {
+    src: '/assets/aistudio/image_728af414.png',
+    title: 'Neutral Engineering Studio',
+    caption: 'Clean CAD cyclorama lifting roof, glazing, seats, rims, and tyres on separate planes.',
+  },
+  {
+    src: '/assets/aistudio/image_b2c373d4.png',
+    title: 'Layered Cutaway Inspection',
+    caption: 'Profile X-Ray visibility revealing internal chassis structure and powertrain packaging.',
+  },
+];
 
 export default function App() {
   const [view, setView] = useState<'home' | 'detail' | 'compare'>('home');
@@ -69,13 +88,13 @@ export default function App() {
                   Engineering seen from every angle.
                 </h1>
                 <p className="max-w-lg text-base leading-relaxed text-white/68">
-                  Step inside our virtual showroom to orbit, dissect, and inspect every exterior panel, powertrain sub-assembly, brake rotor, and cockpit instrument in real-time 3D.
+                  Step inside our virtual showroom to orbit, explode, and inspect every exterior panel, powertrain sub-assembly, brake rotor, and cockpit instrument in real-time 3D.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => openExplorer(VEHICLES[0])}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#FF6B00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#FF6B00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
                   >
                     <Box className="h-4 w-4" />
                     <span>Explore in 3D</span>
@@ -83,7 +102,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => openDetail(VEHICLES[0])}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-5 py-3 text-sm font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 px-5 py-3 text-sm font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
                   >
                     <span>GT-R8 Apex Specs</span>
                     <ChevronRight className="h-4 w-4" />
@@ -112,7 +131,7 @@ export default function App() {
                       onClick={() => openExplorer(VEHICLES[0])}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/55 bg-[#081216]/90 px-3.5 py-2 text-xs font-medium text-[#00F0FF] transition-colors hover:bg-[#00F0FF]/18"
                     >
-                      <span>Interactive Cutaway</span>
+                      <span>Exploded View &amp; X-Ray</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -136,123 +155,82 @@ export default function App() {
                   </div>
                 </div>
                 <div className="py-5 pr-4 sm:px-6">
-                  <div className="text-xs text-white/45">Raycastable Parts</div>
+                  <div className="text-xs text-white/45">Interactive Parts</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-[#00F0FF]">
                     32 Meshes
                   </div>
                 </div>
                 <div className="px-4 py-5 sm:px-6">
-                  <div className="text-xs text-white/45">Model Compatibility</div>
+                  <div className="text-xs text-white/45">Studio Modes</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-white">
-                    GLB / GLTF
+                    3 Presets
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* ═══════════════ VEHICLE SHOWROOM GRID ═══════════════ */}
-          <section id="showroom" className="mx-auto max-w-[1320px] px-5 py-16 sm:px-8 sm:py-24">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
-              <div>
-                <h2 className="font-display text-3xl font-semibold tracking-tight text-white">
-                  Current Lineup
-                </h2>
-                <p className="mt-1.5 text-sm text-white/60">
-                  Select any vehicle to inspect verified specifications or launch its 3D explorer.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setView('compare')}
-                className="text-sm font-medium text-white/75 underline-offset-4 transition-colors hover:text-white hover:underline"
-              >
-                Compare all models
-              </button>
-            </div>
+          {/* ═══════════════ PHASE 1: ADVANCED SHOWROOM ═══════════════ */}
+          <ShowroomSection
+            vehicles={VEHICLES}
+            onOpenDetail={openDetail}
+            onExplore3D={openExplorer}
+            onOpenCompare={() => {
+              setView('compare');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
 
-            <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-3">
-              {VEHICLES.map((car) => (
-                <article
-                  key={car.id}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0d0f14] transition-transform duration-200 hover:-translate-y-0.5 hover:border-white/22"
-                >
-                  <button
-                    type="button"
-                    onClick={() => openDetail(car)}
-                    className="relative aspect-[16/10] w-full overflow-hidden bg-[#12151c] text-left"
-                  >
-                    <img
-                      src={car.heroImage}
-                      alt={`${car.brand} ${car.name}`}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </button>
-
-                  <div className="flex flex-1 flex-col p-6">
-                    <div className="flex items-center gap-2 text-xs text-white/50">
-                      <span>{car.bodyStyle}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{car.keyStats.power}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-tech">{car.keyStats.zeroToHundred}</span>
-                    </div>
-
-                    <h3 className="mt-2 font-display text-xl font-semibold text-white">
-                      {car.name}
-                    </h3>
-                    <p className="mt-1.5 flex-1 text-sm leading-relaxed text-white/62">
-                      {car.tagline}
-                    </p>
-
-                    <div className="mt-5 flex items-center justify-between border-t border-white/8 pt-4">
-                      <span className="font-mono-tech text-sm font-medium text-white/90">
-                        {car.priceFormatted}
-                      </span>
-                      <span className="text-xs text-white/48">
-                        {car.model3d.supportsMeshRaycasting
-                          ? 'Mesh Raycast'
-                          : 'Hotspot Fallback'}
-                      </span>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => openDetail(car)}
-                        className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
-                      >
-                        Details
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openExplorer(car)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FF6B00] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#ff7d1f]"
-                      >
-                        <Box className="h-3.5 w-3.5" />
-                        <span>Explore in 3D</span>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          {/* ═══════════════ 3D EXPLORER ENGINEERING OVERVIEW ═══════════════ */}
+          {/* ═══════════════ ENGINEERING & EXPLODED VIEW SHOWCASE ═══════════════ */}
           <section
             id="engineering"
             className="border-y border-white/8 bg-[#0a0b0f] py-16 sm:py-24"
           >
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-              <div className="max-w-2xl">
-                <h2 className="font-display text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
-                  Built for genuine automotive inspection.
-                </h2>
-                <p className="mt-3 text-base leading-relaxed text-white/65">
-                  Every interactive assembly is detected with real Three.js raycasting, highlighted with crisp cyan hover outlines, and documented with known vehicle specifications.
-                </p>
+              <div className="flex flex-wrap items-end justify-between gap-6">
+                <div className="max-w-2xl">
+                  <h2 className="font-display text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
+                    Built for genuine automotive inspection.
+                  </h2>
+                  <p className="mt-3 text-base leading-relaxed text-white/65">
+                    Every assembly separates cleanly along calibrated local vectors inside three studio lighting presets while preserving real Three.js raycasting.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openExplorer(VEHICLES[0])}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-white/15 bg-[#12151c] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+                >
+                  <Expand className="h-4 w-4" />
+                  <span>Open Exploded Explorer</span>
+                </button>
+              </div>
+
+              {/* Reference Visual Studies from Attached Engineering Diagrams */}
+              <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+                {EXPLODED_STUDIES.map((study) => (
+                  <figure
+                    key={study.title}
+                    className="overflow-hidden rounded-xl border border-white/10 bg-[#0d0f14]"
+                  >
+                    <div className="aspect-[16/10] w-full overflow-hidden bg-[#12151c]">
+                      <img
+                        src={study.src}
+                        alt={study.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <figcaption className="p-5">
+                      <h3 className="font-display text-base font-semibold text-white">
+                        {study.title}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-white/60">
+                        {study.caption}
+                      </p>
+                    </figcaption>
+                  </figure>
+                ))}
               </div>
 
               <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-3">
@@ -269,20 +247,20 @@ export default function App() {
                 <div className="space-y-3 border-t border-white/12 pt-6">
                   <Layers className="h-5 w-5 text-[#FF6B00]" />
                   <h3 className="font-display text-lg font-medium text-white">
-                    X-Ray Cutaway & Articulation
+                    Exploded Hierarchy & X-Ray
                   </h3>
                   <p className="text-sm leading-relaxed text-white/62">
-                    Fade exterior bodywork and lift the hood, rear engine deck, and dihedral doors to examine internal suspension wishbones, cooling cores, and drivetrain layout.
+                    Slide smoothly between assembled and exploded states across Exterior, Engine, Braking, and Interior groups—or fade bodywork for instant internal visibility.
                   </p>
                 </div>
 
                 <div className="space-y-3 border-t border-white/12 pt-6">
                   <Upload className="h-5 w-5 text-white/85" />
                   <h3 className="font-display text-lg font-medium text-white">
-                    GLB / GLTF Mapping & Fallbacks
+                    GLB / GLTF Pipeline & Fallbacks
                   </h3>
                   <p className="text-sm leading-relaxed text-white/62">
-                    Import any .glb or .gltf vehicle. Unmapped fused shells switch honestly to clearly labelled Hotspot Fallback anchors instead of faking mesh detection.
+                    Import any .glb or .gltf vehicle with live loading progress. Unmapped single-mesh files switch transparently to Hotspot Fallback Mode with honest capability flags.
                   </p>
                 </div>
               </div>
@@ -319,13 +297,20 @@ export default function App() {
             </button>
           </div>
 
+          <p className="mb-2 text-xs text-white/45 sm:hidden">
+            Swipe horizontally to compare all models.
+          </p>
+
           <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#0d0f14]">
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="border-b border-white/10 text-xs text-white/50">
                 <tr>
                   <th className="px-6 py-4 font-medium">Specification</th>
                   {VEHICLES.map((car) => (
-                    <th key={car.id} className="px-6 py-4 font-display text-base font-semibold text-white">
+                    <th
+                      key={car.id}
+                      className="px-6 py-4 font-display text-base font-semibold text-white"
+                    >
                       {car.name}
                     </th>
                   ))}
@@ -335,45 +320,65 @@ export default function App() {
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">Body Style</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-3.5 text-white/90">{car.bodyStyle}</td>
+                    <td key={car.id} className="px-6 py-3.5 text-white/90">
+                      {car.bodyStyle}
+                    </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">Powertrain</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="px-6 py-3.5 text-white/90">{car.powertrain}</td>
+                    <td key={car.id} className="px-6 py-3.5 text-white/90">
+                      {car.powertrain}
+                    </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">Max Output</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">{car.keyStats.power}</td>
+                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
+                      {car.keyStats.power}
+                    </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">0–100 km/h</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">{car.keyStats.zeroToHundred}</td>
+                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
+                      {car.keyStats.zeroToHundred}
+                    </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">Top Speed</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">{car.keyStats.topSpeed}</td>
+                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
+                      {car.keyStats.topSpeed}
+                    </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="px-6 py-3.5 text-white/55">Weight</td>
                   {VEHICLES.map((car) => (
-                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">{car.keyStats.curbWeight}</td>
+                    <td key={car.id} className="font-mono-tech px-6 py-3.5 text-white">
+                      {car.keyStats.curbWeight}
+                    </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="px-6 py-3.5 text-white/55">3D Detection Mode</td>
+                  <td className="px-6 py-3.5 text-white/55">3D Detection &amp; Explode</td>
                   {VEHICLES.map((car) => (
                     <td key={car.id} className="px-6 py-3.5">
-                      <span className={car.model3d.supportsMeshRaycasting ? 'text-[#00F0FF]' : 'text-[#FF9D42]'}>
-                        {car.model3d.supportsMeshRaycasting ? '32-Mesh Raycast' : 'Hotspot Fallback'}
+                      <span
+                        className={
+                          car.model3d.supportsMeshRaycasting
+                            ? 'text-[#00F0FF]'
+                            : 'text-[#FF9D42]'
+                        }
+                      >
+                        {car.model3d.supportsMeshRaycasting
+                          ? '32-Mesh Raycast + Explode'
+                          : 'Hotspot Fallback'}
                       </span>
                     </td>
                   ))}
@@ -382,11 +387,13 @@ export default function App() {
                   <td className="px-6 py-4 text-white/55">Starting Price</td>
                   {VEHICLES.map((car) => (
                     <td key={car.id} className="px-6 py-4">
-                      <div className="font-mono-tech mb-2.5 text-white">{car.priceFormatted}</div>
+                      <div className="font-mono-tech mb-2.5 text-white">
+                        {car.priceFormatted}
+                      </div>
                       <button
                         type="button"
                         onClick={() => openExplorer(car)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6B00] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff7d1f]"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#FF6B00] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff7d1f]"
                       >
                         <Box className="h-3.5 w-3.5" />
                         <span>Explore in 3D</span>

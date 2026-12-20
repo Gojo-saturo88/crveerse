@@ -62,11 +62,17 @@ export const VEHICLES: VehicleRecord[] = [
     id: 'gt-r8-apex',
     brand: 'CARVERSE',
     name: 'GT-R8 Apex',
+    model: 'GT-R8',
     year: 2026,
     bodyStyle: 'Mid-Engine Coupe',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Petrol',
+    categories: ['Supercar', 'Performance', 'Sports'],
+    priceNumeric: 284000,
+    horsepower: 720,
     tagline: 'Track-bred twin-turbo precision engineered around an exposed carbon monocoque.',
     summary:
-      'Our flagship demonstration vehicle built with 32 individually selectable 3D engineering assemblies. Inspect exterior aero surfaces, open the rear hood or engage Cutaway mode to raycast directly onto the V8 core, twin turbochargers, suspension arms, brakes, and cockpit controls.',
+      'Our flagship demonstration vehicle built with 32 individually selectable 3D engineering assemblies. Inspect exterior aero surfaces, open the rear hood, engage X-Ray mode, or run the Exploded View animation to separate exterior, engine, brake, and interior assemblies outward.',
     priceFormatted: '$284,000',
     heroImage: '/src/assets/images/hero_carverse_gt_1797739003442.jpg',
     galleryImages: [
@@ -104,9 +110,9 @@ export const VEHICLES: VehicleRecord[] = [
           'Every exterior panel, powertrain sub-assembly, brake rotor, wishbone, and interior element is addressable individually in 3D space.',
       },
       {
-        title: 'Cutaway Thermal Architecture',
+        title: 'Cutaway & Exploded Architecture',
         description:
-          'Toggle X-Ray shell transparency to trace airflow directly from the front radiator through the twin-turbo V8 and out the titanium diffuser ducts.',
+          'Toggle X-Ray shell transparency or animate every assembly outward along calibrated local vectors to examine engine, brake, and cabin construction.',
       },
       {
         title: 'Carbon-Ceramic Stopping Power',
@@ -120,6 +126,7 @@ export const VEHICLES: VehicleRecord[] = [
       mode: 'procedural-multi-mesh',
       silhouetteStyle: 'apex-gt',
       supportsMeshRaycasting: true,
+      supportsExplodedView: true,
     },
     componentSpecOverrides: {
       engine: {
@@ -216,8 +223,14 @@ export const VEHICLES: VehicleRecord[] = [
     id: 'strada-v12',
     brand: 'CARVERSE',
     name: 'Strada V12',
+    model: 'Strada',
     year: 2026,
     bodyStyle: 'Grand Tourer',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Petrol',
+    categories: ['Luxury', 'Sports', 'Performance'],
+    priceNumeric: 318000,
+    horsepower: 680,
     tagline: 'Long-wheelbase naturally aspirated refinement built for effortless continents.',
     summary:
       'Sculpted fastback grand tourer pairing a hand-built V12 with serene cabin acoustics. Demonstrated in 3D using our transparent Hotspot Fallback mode to illustrate how fused single-mesh models surface verified specifications honestly without faking per-mesh raycasting.',
@@ -269,6 +282,7 @@ export const VEHICLES: VehicleRecord[] = [
       mode: 'hotspot-fallback',
       silhouetteStyle: 'strada-gt',
       supportsMeshRaycasting: false,
+      supportsExplodedView: false,
       fallbackHotspotIds: [
         'front_grille',
         'bonnet',
@@ -302,8 +316,14 @@ export const VEHICLES: VehicleRecord[] = [
     id: 'volta-ers',
     brand: 'CARVERSE',
     name: 'Volta E-RS',
+    model: 'Volta',
     year: 2026,
     bodyStyle: 'Electric Hypercar',
+    bodyStyleTag: 'Coupe',
+    powertrainType: 'Electric',
+    categories: ['Hypercar', 'Electric', 'Performance'],
+    priceNumeric: 410000,
+    horsepower: 1020,
     tagline: 'Quad-motor torque vectoring sculpted around a silent high-density floor battery.',
     summary:
       'Pure electric flagship designed for low frontal drag and instant torque delivery at every wheel. Opens directly in full 32-component interactive 3D mode with paint finishes, interior cockpit view, and live GLB/GLTF file import support.',
@@ -353,6 +373,7 @@ export const VEHICLES: VehicleRecord[] = [
       mode: 'procedural-multi-mesh',
       silhouetteStyle: 'volta-ev',
       supportsMeshRaycasting: true,
+      supportsExplodedView: true,
     },
     componentSpecOverrides: {
       battery: {

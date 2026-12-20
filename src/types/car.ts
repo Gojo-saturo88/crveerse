@@ -51,6 +51,51 @@ export type CameraViewPreset =
   | 'interior'
   | 'engine';
 
+export type StudioLightingPreset =
+  | 'dark-cinematic'
+  | 'neutral-engineering'
+  | 'daylight-studio';
+
+export type ShowroomBodyStyle =
+  | 'Coupe'
+  | 'Sedan'
+  | 'SUV'
+  | 'Hatchback'
+  | 'Convertible'
+  | 'Roadster'
+  | 'Pickup'
+  | 'Wagon';
+
+export type ShowroomPowertrain =
+  | 'Petrol'
+  | 'Diesel'
+  | 'Electric'
+  | 'Hybrid'
+  | 'Plug-in Hybrid';
+
+export type ShowroomCategory =
+  | 'Sports'
+  | 'Supercar'
+  | 'Hypercar'
+  | 'Luxury'
+  | 'Performance'
+  | 'Electric'
+  | 'Off-road';
+
+export type ShowroomSortOption =
+  | 'alphabetical'
+  | 'newest'
+  | 'highest-hp'
+  | 'lowest-price'
+  | 'highest-price';
+
+export interface PartVisibilityState {
+  exterior: boolean;
+  engine: boolean;
+  braking: boolean;
+  interior: boolean;
+}
+
 export interface PaintFinish {
   id: string;
   name: string;
@@ -93,7 +138,7 @@ export interface CarComponentRecord {
 }
 
 export interface VehicleModelConfig {
-  /** 'procedural-multi-mesh' = full 32-part raycastable demo vehicle; 'hotspot-fallback' = fused shell demonstrating honest hotspot mode; 'external-glb' = custom uploaded GLB/GLTF */
+  /** 'procedural-multi-mesh' = full 32-part raycastable demo vehicle; 'hotspot-fallback' = fused shell demonstrating honest hotspot mode */
   mode: 'procedural-multi-mesh' | 'hotspot-fallback';
   /** Optional default GLB/GLTF URL */
   glbUrl?: string;
@@ -101,6 +146,8 @@ export interface VehicleModelConfig {
   silhouetteStyle: 'apex-gt' | 'strada-gt' | 'volta-ev';
   /** Whether individual meshes are genuinely raycastable in this vehicle's default 3D view */
   supportsMeshRaycasting: boolean;
+  /** Whether individual sub-assemblies support true exploded separation */
+  supportsExplodedView?: boolean;
   /** If hotspot-fallback, list of predefined hotspots shown clearly */
   fallbackHotspotIds?: ComponentId[];
 }
@@ -109,8 +156,14 @@ export interface VehicleRecord {
   id: string;
   brand: string;
   name: string;
+  model: string;
   year: number;
   bodyStyle: string;
+  bodyStyleTag: ShowroomBodyStyle;
+  powertrainType: ShowroomPowertrain;
+  categories: ShowroomCategory[];
+  priceNumeric: number;
+  horsepower: number;
   tagline: string;
   summary: string;
   priceFormatted: string;

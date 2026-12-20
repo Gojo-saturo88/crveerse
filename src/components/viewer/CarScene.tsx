@@ -2,18 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Html, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { CAR_COMPONENTS, COMPONENT_LIST } from '../../data/components';
 import { buildDemoCar, type BuiltCarRig } from '../../three/buildDemoCar';
+import { loadVehicleGltf, type LoadedModelResult } from '../../three/modelLoader';
 import { createProceduralTextures } from '../../three/proceduralTextures';
 import type {
   CameraViewPreset,
   ComponentId,
   PaintFinish,
+  PartVisibilityState,
+  StudioLightingPreset,
   VehicleRecord,
 } from '../../types/car';
-import { mapMeshNameToComponentId } from '../../utils/componentMapper';
 
 export interface HoverPayload {
   componentId: ComponentId;
@@ -21,6 +22,7 @@ export interface HoverPayload {
   screenX: number;
   screenY: number;
   sourceMode: 'raycast-mesh' | 'hotspot-fallback';
+  isTouch?: boolean;
 }
 
 export interface CameraTargetRequest {
@@ -42,9 +44,103 @@ export const CAMERA_PRESETS: Record<
   engine: { position: [2.1, 1.85, -2.3], target: [0, 0.6, -0.82], label: 'Engine Bay' },
 };
 
+const LIGHTING_CONFIGS: Record<
+  StudioLightingPreset,
+  {
+    bg: string;
+    fogColor: string;
+    floorColor: string;
+    floorRoughness: number;
+    floorMetalness: number;
+    ringColor: string;
+    ringOpacity: number;
+    accentRingColor: string;
+    hemiSky: string;
+    hemiGround: string;
+    hemiIntensity: number;
+    keyColor: string;
+    keyIntensity: number;
+    keyPos: [number, number, number];
+    fillColor: string;
+    fillIntensity: number;
+    rimColor: string;
+    rimIntensity: number;
+    envIntensity: number;
+    shadowOpacity: number;
+  }
+> = {
+  'dark-cinematic': {
+    bg: '#050507',
+    fogColor: '#050507',
+    floorColor: '#07080b',
+    floorRoughness: 0.56,
+    floorMetalness: 0.42,
+    ringColor: '#ffffff',
+    ringOpacity: 0.1,
+    accentRingColor: '#00F0FF',
+    hemiSky: '#a9c4e6',
+    hemiGround: '#181412',
+    hemiIntensity: 0.65,
+    keyColor: '#fff5e6',
+    keyIntensity: 2.25,
+    keyPos: [6.5, 9.0, 5.5],
+    fillColor: '#cce8ff',
+    fillIntensity: 1.15,
+    rimColor: '#e2f2ff',
+    rimIntensity: 1.35,
+    envIntensity: 0.95,
+    shadowOpacity: 0.88,
+  },
+  'neutral-engineering': {
+    bg: '#dfe3e8',
+    fogColor: '#dfe3e8',
+    floorColor: '#d2d7de',
+    floorRoughness: 0.72,
+    floorMetalness: 0.08,
+    ringColor: '#1f2937',
+    ringOpacity: 0.12,
+    accentRingColor: '#0284c7',
+    hemiSky: '#ffffff',
+    hemiGround: '#9aa2ad',
+    hemiIntensity: 1.15,
+    keyColor: '#ffffff',
+    keyIntensity: 1.85,
+    keyPos: [7.5, 11, 6.5],
+    fillColor: '#e2e8f0',
+    fillIntensity: 1.1,
+    rimColor: '#f8fafc',
+    rimIntensity: 0.9,
+    envIntensity: 0.75,
+    shadowOpacity: 0.36,
+  },
+  'daylight-studio': {
+    bg: '#c7d2df',
+    fogColor: '#c7d2df',
+    floorColor: '#adb7c4',
+    floorRoughness: 0.48,
+    floorMetalness: 0.2,
+    ringColor: '#1e293b',
+    ringOpacity: 0.14,
+    accentRingColor: '#ea580c',
+    hemiSky: '#e0f2fe',
+    hemiGround: '#6b7280',
+    hemiIntensity: 1.05,
+    keyColor: '#fff1d6',
+    keyIntensity: 2.55,
+    keyPos: [8, 10, 4],
+    fillColor: '#bfdbfe',
+    fillIntensity: 0.95,
+    rimColor: '#fff7ed',
+    rimIntensity: 1.05,
+    envIntensity: 0.9,
+    shadowOpacity: 0.48,
+  },
+};
+
 // Reusable math objects outside the frame loop (zero per-frame GC)
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
+const _tmpVec = new THREE.Vector3();
 const _pointerNdc = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
 
@@ -74,11 +170,27 @@ function disposeOutlineOverlay(ov: OutlineOverlay) {
   (ov.line.material as THREE.Material).dispose();
 }
 
+export interface SceneModelStatus {
+  mode:
+    | 'procedural-multi-mesh'
+    | 'hotspot-fallback'
+    | 'external-glb-mapped'
+    | 'external-glb-fallback';
+  mappedCount: number;
+  supportsExplodedView: boolean;
+  loading: boolean;
+  progress: number;
+  error: string | null;
+}
+
 interface CarSceneProps {
   vehicle: VehicleRecord;
   finish: PaintFinish;
+  lightingPreset: StudioLightingPreset;
   cutawayMode: boolean;
   panelsOpen: boolean;
+  explodeIntensity: number; // 0 to 1
+  partVisibility: PartVisibilityState;
   showLabels: boolean;
   isSoftwareGl: boolean;
   customGlbUrl: string | null;
@@ -91,19 +203,17 @@ interface CarSceneProps {
     sourceMode: 'raycast-mesh' | 'hotspot-fallback',
     matchedMeshName?: string
   ) => void;
-  onModelStatus: (info: {
-    mode: 'procedural-multi-mesh' | 'hotspot-fallback' | 'external-glb-mapped' | 'external-glb-fallback';
-    mappedCount: number;
-    loading: boolean;
-    error: string | null;
-  }) => void;
+  onModelStatus: (info: SceneModelStatus) => void;
 }
 
 export function CarScene({
   vehicle,
   finish,
+  lightingPreset,
   cutawayMode,
   panelsOpen,
+  explodeIntensity,
+  partVisibility,
   showLabels,
   isSoftwareGl,
   customGlbUrl,
@@ -116,6 +226,7 @@ export function CarScene({
 }: CarSceneProps) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const currentExplodeRef = useRef(0);
   const activeTransitionRef = useRef<{
     position: [number, number, number];
     target: [number, number, number];
@@ -126,35 +237,23 @@ export function CarScene({
     active: false,
   });
 
-  // Track pointer drag vs click
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const lastRaycastTimeRef = useRef(0);
-
-  // Highlight outline references
   const hoverOutlinesRef = useRef<OutlineOverlay[]>([]);
   const selectOutlinesRef = useRef<OutlineOverlay[]>([]);
 
-  // Loaded custom GLB scene state
-  const [externalModel, setExternalModel] = useState<{
-    scene: THREE.Group;
-    interactiveMeshes: THREE.Mesh[];
-    componentMeshMap: Map<ComponentId, THREE.Mesh[]>;
-    mappedCount: number;
-  } | null>(null);
+  const [externalModel, setExternalModel] = useState<LoadedModelResult | null>(null);
+  const lightCfg = LIGHTING_CONFIGS[lightingPreset];
 
-  // Procedural textures generated once per renderer
   const textures = useMemo(() => {
     const maxAniso = gl.capabilities.getMaxAnisotropy ? gl.capabilities.getMaxAnisotropy() : 4;
     return createProceduralTextures(Math.min(maxAniso, 8));
   }, [gl]);
 
   useEffect(() => {
-    return () => {
-      textures.dispose();
-    };
+    return () => textures.dispose();
   }, [textures]);
 
-  // Procedural vehicle rig (built cleanly per vehicle silhouette/mode)
   const isFallbackDemo = vehicle.model3d.mode === 'hotspot-fallback' && !customGlbUrl;
   const demoRig = useMemo<BuiltCarRig>(() => {
     return buildDemoCar(textures, finish, {
@@ -162,17 +261,14 @@ export function CarScene({
       isSoftwareGl,
       fusedFallbackOnly: isFallbackDemo,
     });
-    // Build once per vehicle/fallback mode change; finish updates via effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textures, vehicle.id, vehicle.model3d.silhouetteStyle, isFallbackDemo, isSoftwareGl]);
 
   useEffect(() => {
-    return () => {
-      demoRig.dispose();
-    };
+    return () => demoRig.dispose();
   }, [demoRig]);
 
-  // Sync paint finish dynamically with zero geometry rebuild
+  // Sync dynamic paint finish without geometry rebuild
   useEffect(() => {
     demoRig.paintMaterial.color.set(finish.hex);
     demoRig.paintMaterial.metalness = finish.metalness;
@@ -182,128 +278,117 @@ export function CarScene({
     demoRig.paintMaterial.needsUpdate = true;
   }, [demoRig, finish]);
 
-  // Load optional custom GLB / GLTF model if supplied
+  // Sync category visibility toggles
+  useEffect(() => {
+    (Object.keys(partVisibility) as Array<keyof PartVisibilityState>).forEach((key) => {
+      const visible = partVisibility[key];
+      demoRig.categoryGroups[key].forEach((obj) => {
+        obj.visible = visible;
+      });
+    });
+  }, [demoRig, partVisibility]);
+
+  // Load optional custom GLB / GLTF via reusable pipeline
   useEffect(() => {
     if (!customGlbUrl) {
-      setExternalModel(null);
+      setExternalModel((prev) => {
+        prev?.dispose();
+        return null;
+      });
       if (vehicle.model3d.mode === 'hotspot-fallback') {
         onModelStatus({
           mode: 'hotspot-fallback',
           mappedCount: 0,
+          supportsExplodedView: false,
           loading: false,
+          progress: 100,
           error: null,
         });
       } else {
         onModelStatus({
           mode: 'procedural-multi-mesh',
           mappedCount: demoRig.componentMeshMap.size,
+          supportsExplodedView: true,
           loading: false,
+          progress: 100,
           error: null,
         });
       }
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
+    const maxAniso = gl.capabilities.getMaxAnisotropy ? gl.capabilities.getMaxAnisotropy() : 4;
+
     onModelStatus({
       mode: 'external-glb-fallback',
       mappedCount: 0,
+      supportsExplodedView: false,
       loading: true,
+      progress: 0,
       error: null,
     });
 
-    const loader = new GLTFLoader();
-    loader.load(
-      customGlbUrl,
-      (gltf) => {
-        if (cancelled) return;
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-
-        // Normalize longest dimension to ~4.6m car scale & seat bottom flush on Y = 0
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scaleFactor = 4.6 / maxDim;
-        model.scale.setScalar(scaleFactor);
-        model.position.set(
-          -center.x * scaleFactor,
-          -box.min.y * scaleFactor,
-          -center.z * scaleFactor
-        );
-
-        const interactiveMeshes: THREE.Mesh[] = [];
-        const componentMeshMap = new Map<ComponentId, THREE.Mesh[]>();
-
-        model.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            const mapped = mapMeshNameToComponentId(mesh.name, mesh.userData?.componentId);
-            if (mapped) {
-              mesh.userData.componentId = mapped;
-              interactiveMeshes.push(mesh);
-              const arr = componentMeshMap.get(mapped) ?? [];
-              arr.push(mesh);
-              componentMeshMap.set(mapped, arr);
-            }
-          }
-        });
-
-        setExternalModel({
-          scene: model,
-          interactiveMeshes,
-          componentMeshMap,
-          mappedCount: componentMeshMap.size,
-        });
-
+    loadVehicleGltf(customGlbUrl, {
+      maxAnisotropy: Math.min(maxAniso, 8),
+      signal: controller.signal,
+      onProgress: (percent) => {
         onModelStatus({
-          mode: componentMeshMap.size > 0 ? 'external-glb-mapped' : 'external-glb-fallback',
-          mappedCount: componentMeshMap.size,
-          loading: false,
+          mode: 'external-glb-fallback',
+          mappedCount: 0,
+          supportsExplodedView: false,
+          loading: true,
+          progress: percent,
           error: null,
         });
       },
-      undefined,
-      () => {
-        if (cancelled) return;
+    })
+      .then((result) => {
+        setExternalModel((prev) => {
+          prev?.dispose();
+          return result;
+        });
+        onModelStatus({
+          mode: result.mappedCount > 0 ? 'external-glb-mapped' : 'external-glb-fallback',
+          mappedCount: result.mappedCount,
+          supportsExplodedView: result.supportsExplodedView,
+          loading: false,
+          progress: 100,
+          error: null,
+        });
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
         setExternalModel(null);
         onModelStatus({
           mode: vehicle.model3d.mode,
           mappedCount: demoRig.componentMeshMap.size,
+          supportsExplodedView: vehicle.model3d.mode === 'procedural-multi-mesh',
           loading: false,
+          progress: 0,
           error: 'Could not load that GLB/GLTF file. Showing default vehicle model instead.',
         });
-      }
-    );
+      });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [customGlbUrl, vehicle.model3d.mode, demoRig, onModelStatus]);
+  }, [customGlbUrl, vehicle.model3d.mode, demoRig, gl, onModelStatus]);
 
-  // Active raycastable targets
   const activeMeshMap = externalModel ? externalModel.componentMeshMap : demoRig.componentMeshMap;
   const activeInteractiveMeshes = externalModel
     ? externalModel.interactiveMeshes
     : demoRig.interactiveMeshes;
-  const isHotspotMode = externalModel
-    ? externalModel.mappedCount === 0
-    : isFallbackDemo;
+  const isHotspotMode = externalModel ? externalModel.mappedCount === 0 : isFallbackDemo;
 
   // Apply electric cyan hover outlines (#00F0FF)
   useEffect(() => {
     hoverOutlinesRef.current.forEach(disposeOutlineOverlay);
     hoverOutlinesRef.current = [];
-
     if (!hoveredId || hoveredId === selectedId || isHotspotMode) return;
     const meshes = activeMeshMap.get(hoveredId);
     if (!meshes) return;
     hoverOutlinesRef.current = meshes.map((m) => createEdgesOverlay(m, 0x00f0ff));
-
     return () => {
       hoverOutlinesRef.current.forEach(disposeOutlineOverlay);
       hoverOutlinesRef.current = [];
@@ -314,19 +399,17 @@ export function CarScene({
   useEffect(() => {
     selectOutlinesRef.current.forEach(disposeOutlineOverlay);
     selectOutlinesRef.current = [];
-
     if (!selectedId || isHotspotMode) return;
     const meshes = activeMeshMap.get(selectedId);
     if (!meshes) return;
     selectOutlinesRef.current = meshes.map((m) => createEdgesOverlay(m, 0xff6b00));
-
     return () => {
       selectOutlinesRef.current.forEach(disposeOutlineOverlay);
       selectOutlinesRef.current = [];
     };
   }, [selectedId, activeMeshMap, isHotspotMode]);
 
-  // Trigger camera transition whenever cameraRequest changes
+  // Smooth camera transition trigger
   useEffect(() => {
     if (cameraRequest.nonce === 0) {
       camera.position.set(...cameraRequest.position);
@@ -343,7 +426,7 @@ export function CarScene({
     };
   }, [camera, cameraRequest]);
 
-  // Real Three.js Raycaster pointer listeners attached directly to renderer canvas
+  // Real Three.js Raycaster pointer listeners (touch-friendly!)
   useEffect(() => {
     const dom = gl.domElement;
 
@@ -353,7 +436,15 @@ export function CarScene({
       _pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       _pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       _raycaster.setFromCamera(_pointerNdc, camera);
-      const hits = _raycaster.intersectObjects(activeInteractiveMeshes, false);
+      const visibleTargets = activeInteractiveMeshes.filter((m) => {
+        let cur: THREE.Object3D | null = m;
+        while (cur) {
+          if (!cur.visible) return false;
+          cur = cur.parent;
+        }
+        return true;
+      });
+      const hits = _raycaster.intersectObjects(visibleTargets, false);
       if (hits.length === 0) return null;
       const hitMesh = hits[0].object as THREE.Mesh;
       const compId = hitMesh.userData.componentId as ComponentId | undefined;
@@ -362,8 +453,8 @@ export function CarScene({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (isHotspotMode) {
-        dom.style.cursor = 'grab';
+      if (e.pointerType === 'touch' || isHotspotMode) {
+        if (!isHotspotMode) dom.style.cursor = 'grab';
         return;
       }
       const now = performance.now();
@@ -379,6 +470,7 @@ export function CarScene({
           screenX: e.clientX,
           screenY: e.clientY,
           sourceMode: 'raycast-mesh',
+          isTouch: false,
         });
       } else {
         dom.style.cursor = 'grab';
@@ -386,9 +478,7 @@ export function CarScene({
       }
     };
 
-    const handlePointerLeave = () => {
-      onHover(null);
-    };
+    const handlePointerLeave = () => onHover(null);
 
     const handlePointerDown = (e: PointerEvent) => {
       pointerDownRef.current = { x: e.clientX, y: e.clientY };
@@ -399,10 +489,10 @@ export function CarScene({
       const dx = e.clientX - pointerDownRef.current.x;
       const dy = e.clientY - pointerDownRef.current.y;
       pointerDownRef.current = null;
-      // Ignore camera drag releases (> 6px travel)
-      if (Math.hypot(dx, dy) > 6) return;
-
+      // Ignore orbit drag / pinch releases
+      if (Math.hypot(dx, dy) > 8) return;
       if (isHotspotMode) return;
+
       const hit = performRaycast(e.clientX, e.clientY);
       if (hit) {
         onSelect(hit.compId, 'raycast-mesh', hit.meshName);
@@ -422,11 +512,11 @@ export function CarScene({
     };
   }, [gl, camera, activeInteractiveMeshes, isHotspotMode, onHover, onSelect]);
 
-  // Smooth per-frame damping: camera preset transitions, X-Ray shell opacity, panel hinges
+  // Smooth exponential damping loop: Camera, Exploded View, X-Ray, and Articulated Panels
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
 
-    // 1. Camera glide transition (stops smoothly upon arrival)
+    // 1. Camera glide transition
     if (activeTransitionRef.current.active && controlsRef.current) {
       _camGoalPos.set(...activeTransitionRef.current.position);
       _camGoalTarget.set(...activeTransitionRef.current.target);
@@ -461,14 +551,38 @@ export function CarScene({
       }
     }
 
-    // 2. Smooth X-Ray / Cutaway shell transparency on exterior panels
-    if (!externalModel) {
+    // 2. Smooth Exploded View animation along defined local vectors
+    const targetExplode = isHotspotMode ? 0 : explodeIntensity;
+    currentExplodeRef.current = THREE.MathUtils.damp(
+      currentExplodeRef.current,
+      targetExplode,
+      5.2,
+      dt
+    );
+    if (Math.abs(currentExplodeRef.current - targetExplode) < 0.001) {
+      currentExplodeRef.current = targetExplode;
+    }
+
+    const t = currentExplodeRef.current;
+    if (externalModel && externalModel.supportsExplodedView) {
+      for (const entry of externalModel.explodeEntries) {
+        _tmpVec.copy(entry.origin).addScaledVector(entry.offset, t);
+        entry.object.position.copy(_tmpVec);
+      }
+    } else if (!externalModel) {
+      for (const entry of demoRig.explodeEntries) {
+        _tmpVec.copy(entry.origin).addScaledVector(entry.offset, t);
+        entry.group.position.copy(_tmpVec);
+      }
+
+      // 3. Smooth X-Ray shell transparency
       const targetBodyOpacity = cutawayMode ? 0.16 : 1.0;
       const shouldTransparent = cutawayMode || demoRig.paintMaterial.opacity < 0.99;
 
       for (const mat of demoRig.cutawayMaterials) {
         const nextOpacity = THREE.MathUtils.damp(mat.opacity, targetBodyOpacity, 7.0, dt);
-        mat.opacity = Math.abs(nextOpacity - targetBodyOpacity) < 0.005 ? targetBodyOpacity : nextOpacity;
+        mat.opacity =
+          Math.abs(nextOpacity - targetBodyOpacity) < 0.005 ? targetBodyOpacity : nextOpacity;
         const wantTransparent = shouldTransparent && mat.opacity < 0.995;
         if (mat.transparent !== wantTransparent) {
           mat.transparent = wantTransparent;
@@ -477,10 +591,11 @@ export function CarScene({
         }
       }
 
-      // 3. Smooth hood, engine cover, and dihedral door hinges
-      const hoodTarget = panelsOpen ? -0.62 : 0;
-      const engineTarget = panelsOpen ? 0.72 : 0;
-      const doorTarget = panelsOpen ? 0.56 : 0;
+      // 4. Hinged Hood / Engine Deck / Doors (smoothly flatten slightly when exploded)
+      const hingeScale = 1 - Math.min(1, t * 1.4);
+      const hoodTarget = panelsOpen ? -0.62 * hingeScale : 0;
+      const engineTarget = panelsOpen ? 0.72 * hingeScale : 0;
+      const doorTarget = panelsOpen ? 0.56 * hingeScale : 0;
       demoRig.bonnetPivot.rotation.x = THREE.MathUtils.damp(
         demoRig.bonnetPivot.rotation.x,
         hoodTarget,
@@ -508,7 +623,6 @@ export function CarScene({
     }
   });
 
-  // Determine which label / hotspot pins to display
   const visiblePins = useMemo(() => {
     if (isHotspotMode) {
       const ids = vehicle.model3d.fallbackHotspotIds ?? [
@@ -526,8 +640,7 @@ export function CarScene({
       return ids.map((id) => CAR_COMPONENTS[id]);
     }
     if (!showLabels) return [];
-    // When labels are toggled on, show curated clear anchors across all 4 categories
-    if (cutawayMode) {
+    if (cutawayMode || explodeIntensity > 0.25) {
       return COMPONENT_LIST.filter(
         (c) =>
           c.category === 'Engine & Performance' ||
@@ -537,73 +650,90 @@ export function CarScene({
           c.id === 'seats'
       );
     }
-    return COMPONENT_LIST.filter(
-      (c) =>
-        c.id === 'front_bumper' ||
-        c.id === 'bonnet' ||
-        c.id === 'headlights' ||
-        c.id === 'wheels' ||
-        c.id === 'brake_calipers' ||
-        c.id === 'doors' ||
-        c.id === 'roof' ||
-        c.id === 'spoiler' ||
-        c.id === 'rear_diffuser' ||
-        c.id === 'exhaust' ||
-        c.id === 'tail_lights' ||
-        c.id === 'side_mirrors'
+    return COMPONENT_LIST.filter((c) =>
+      [
+        'front_bumper',
+        'bonnet',
+        'headlights',
+        'wheels',
+        'brake_calipers',
+        'doors',
+        'roof',
+        'spoiler',
+        'rear_diffuser',
+        'exhaust',
+        'tail_lights',
+        'side_mirrors',
+      ].includes(c.id)
     );
-  }, [isHotspotMode, showLabels, cutawayMode, vehicle.model3d.fallbackHotspotIds]);
+  }, [isHotspotMode, showLabels, cutawayMode, explodeIntensity, vehicle.model3d.fallbackHotspotIds]);
+
+  const isLightStudio = lightingPreset !== 'dark-cinematic';
 
   return (
     <>
-      <color attach="background" args={['#050507']} />
-      <fog attach="fog" args={['#050507', 12, 26]} />
+      <color attach="background" args={[lightCfg.bg]} />
+      <fog attach="fog" args={[lightCfg.fogColor, 14, 32]} />
 
-      {/* Studio 3-point lighting rig + warm/cool contrast */}
-      <hemisphereLight args={['#a9c4e6', '#181412', 0.65]} />
+      {/* Studio 3-point lighting rig driven by active preset */}
+      <hemisphereLight
+        args={[lightCfg.hemiSky, lightCfg.hemiGround, lightCfg.hemiIntensity]}
+      />
       <directionalLight
-        position={[6.5, 9.0, 5.5]}
-        intensity={2.2}
-        color="#fff5e6"
+        position={lightCfg.keyPos}
+        intensity={lightCfg.keyIntensity}
+        color={lightCfg.keyColor}
         castShadow={!isSoftwareGl}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-4.5}
-        shadow-camera-right={4.5}
-        shadow-camera-top={4.5}
-        shadow-camera-bottom={-4.5}
+        shadow-camera-left={-5.5}
+        shadow-camera-right={5.5}
+        shadow-camera-top={5.5}
+        shadow-camera-bottom={-5.5}
         shadow-camera-near={1}
-        shadow-camera-far={24}
+        shadow-camera-far={28}
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
       />
-      <directionalLight position={[-6, 4, -5]} intensity={1.15} color="#cce8ff" />
-      <directionalLight position={[0, 4.5, -7.5]} intensity={1.3} color="#e2f2ff" />
+      <directionalLight
+        position={[-6.5, 4.5, -5.0]}
+        intensity={lightCfg.fillIntensity}
+        color={lightCfg.fillColor}
+      />
+      <directionalLight
+        position={[0, 4.8, -8]}
+        intensity={lightCfg.rimIntensity}
+        color={lightCfg.rimColor}
+      />
 
-      {/* Procedural studio softbox reflections (zero external HDR 404s) */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.9}>
+      {/* Procedural softbox reflections tuned per preset (zero external HDR 404s) */}
+      <Environment
+        resolution={256}
+        frames={1}
+        environmentIntensity={lightCfg.envIntensity}
+      >
         <Lightformer
           form="rect"
-          intensity={3.0}
+          intensity={isLightStudio ? 2.4 : 3.2}
           position={[0, 7, 1.5]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[10, 3.5, 1]}
+          scale={[11, 3.8, 1]}
           color="#f8fbff"
         />
         <Lightformer
           form="rect"
-          intensity={1.8}
+          intensity={isLightStudio ? 1.5 : 1.9}
           position={[-7, 3.5, 2]}
           rotation={[0, Math.PI / 2.2, 0]}
-          scale={[8, 2, 1]}
-          color="#dceeff"
+          scale={[8.5, 2.2, 1]}
+          color={lightingPreset === 'daylight-studio' ? '#dbeafe' : '#e2eeff'}
         />
         <Lightformer
           form="rect"
-          intensity={2.0}
+          intensity={isLightStudio ? 1.7 : 2.1}
           position={[7, 3.5, -1.5]}
           rotation={[0, -Math.PI / 2.2, 0]}
-          scale={[8, 2, 1]}
-          color="#fff0dd"
+          scale={[8.5, 2.2, 1]}
+          color={lightingPreset === 'daylight-studio' ? '#ffedd5' : '#fff0dd'}
         />
       </Environment>
 
@@ -614,27 +744,41 @@ export function CarScene({
         <primitive object={demoRig.root} />
       )}
 
-      {/* Grounded showroom floor + soft radial contact shadow + subtle precision ring */}
+      {/* Grounded showroom floor + soft radial contact shadow + subtle precision rings */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.004, 0]} receiveShadow>
-        <planeGeometry args={[48, 48]} />
-        <meshStandardMaterial color="#07080b" roughness={0.62} metalness={0.35} />
+        <planeGeometry args={[56, 56]} />
+        <meshStandardMaterial
+          color={lightCfg.floorColor}
+          roughness={lightCfg.floorRoughness}
+          metalness={lightCfg.floorMetalness}
+        />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-        <planeGeometry args={[3.4, 6.2]} />
+        <planeGeometry args={[3.6 + explodeIntensity * 2.2, 6.4 + explodeIntensity * 2.2]} />
         <meshBasicMaterial
           map={textures.floorShadowMap}
           transparent
-          opacity={0.85}
+          opacity={lightCfg.shadowOpacity * (1 - explodeIntensity * 0.25)}
           depthWrite={false}
         />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]}>
         <ringGeometry args={[3.05, 3.08, 96]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.1} depthWrite={false} />
+        <meshBasicMaterial
+          color={lightCfg.ringColor}
+          transparent
+          opacity={lightCfg.ringOpacity}
+          depthWrite={false}
+        />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
         <ringGeometry args={[3.45, 3.462, 96]} />
-        <meshBasicMaterial color="#00F0FF" transparent opacity={0.16} depthWrite={false} />
+        <meshBasicMaterial
+          color={lightCfg.accentRingColor}
+          transparent
+          opacity={isLightStudio ? 0.22 : 0.16}
+          depthWrite={false}
+        />
       </mesh>
 
       {/* Interactive 3D Part Labels / Hotspot Fallback Anchors */}
@@ -658,6 +802,7 @@ export function CarScene({
                 onSelect(comp.id, pinSource);
               }}
               onPointerEnter={(e) => {
+                if (e.pointerType === 'touch') return;
                 e.stopPropagation();
                 onHover({
                   componentId: comp.id,
@@ -690,14 +835,13 @@ export function CarScene({
         );
       })}
 
-      {/* Orbit Controls — cancel automated camera glide on user drag start */}
       <OrbitControls
         ref={controlsRef}
         makeDefault
         enableDamping={!isSoftwareGl}
         dampingFactor={0.06}
         minDistance={0.55}
-        maxDistance={12}
+        maxDistance={15}
         maxPolarAngle={Math.PI / 2 - 0.03}
         onStart={() => {
           activeTransitionRef.current.active = false;

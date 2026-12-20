@@ -18,10 +18,10 @@ export function ComponentInfoPanel({
   return (
     <aside
       aria-label="Component details"
-      className="animate-panel-in fixed right-4 top-20 bottom-24 z-30 flex w-[min(340px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#0d0f14]/96 text-[#f2f3f5] shadow-2xl"
+      className="animate-panel-in fixed inset-x-3 bottom-3 z-40 flex max-h-[62vh] flex-col overflow-hidden rounded-xl border border-white/14 bg-[#0d0f14]/97 text-[#f2f3f5] shadow-2xl sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-20 sm:max-h-none sm:w-[min(344px,calc(100vw-2rem))]"
     >
       {/* Panel header */}
-      <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+      <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-3.5 sm:py-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs text-white/55">
             <span>{component.category}</span>
@@ -36,7 +36,7 @@ export function ComponentInfoPanel({
               {component.sourceMode === 'raycast-mesh' ? '3D Mesh' : 'Hotspot Anchor'}
             </span>
           </div>
-          <h3 className="mt-1 truncate font-display text-xl font-semibold tracking-tight text-white">
+          <h3 className="mt-1 truncate font-display text-lg font-semibold tracking-tight text-white sm:text-xl">
             {component.name}
           </h3>
         </div>
@@ -44,16 +44,16 @@ export function ComponentInfoPanel({
           type="button"
           onClick={onClose}
           aria-label="Close component panel"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white/65 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/12 text-white/65 transition-colors hover:border-white/30 hover:text-white focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Scrollable engineering content */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:space-y-5">
         {component.image && !imgError ? (
-          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-[#14171f]">
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-white/10 bg-[#14171f] sm:aspect-[4/3]">
             <img
               src={component.image}
               alt={`${component.name} engineering reference`}
@@ -129,17 +129,20 @@ export function ComponentInfoPanel({
 
         {component.matchedMeshName && (
           <div className="text-[11px] text-white/40">
-            Mesh node: <span className="font-mono-tech text-white/60">{component.matchedMeshName}</span>
+            Mesh node:{' '}
+            <span className="font-mono-tech text-white/60">
+              {component.matchedMeshName}
+            </span>
           </div>
         )}
       </div>
 
       {/* Footer action */}
-      <div className="border-t border-white/10 px-5 py-3.5">
+      <div className="border-t border-white/10 px-5 py-3">
         <button
           type="button"
           onClick={() => onFocusCamera(component)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#FF6B00] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
+          className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-[#FF6B00] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
         >
           <Crosshair className="h-4 w-4" />
           <span>Focus Component</span>

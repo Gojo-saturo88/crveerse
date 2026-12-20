@@ -1,6 +1,12 @@
 import * as THREE from 'three';
-import type { ComponentId, PaintFinish } from '../types/car';
+import type { ComponentId, PaintFinish, PartVisibilityState } from '../types/car';
 import type { ProceduralTexturePack } from './proceduralTextures';
+
+export interface ExplodeEntry {
+  group: THREE.Object3D;
+  origin: THREE.Vector3;
+  offset: THREE.Vector3;
+}
 
 export interface BuiltCarRig {
   root: THREE.Group;
@@ -10,7 +16,7 @@ export interface BuiltCarRig {
   paintMeshes: THREE.Mesh[];
   /** Exterior shell materials that smoothly fade in X-Ray / cutaway mode */
   cutawayMaterials: THREE.MeshPhysicalMaterial[];
-  /** Glass materials (faded further in cutaway mode) */
+  /** Glass material */
   glassMaterial: THREE.MeshPhysicalMaterial;
   /** Paint material (shared instance for crisp color/metalness updates) */
   paintMaterial: THREE.MeshPhysicalMaterial;
@@ -19,14 +25,15 @@ export interface BuiltCarRig {
   engineCoverPivot: THREE.Group;
   doorLeftPivot: THREE.Group;
   doorRightPivot: THREE.Group;
+  /** Category groups for instant part visibility toggling */
+  categoryGroups: Record<keyof PartVisibilityState, THREE.Object3D[]>;
+  /** Calibrated outward offset vectors for Exploded View animation */
+  explodeEntries: ExplodeEntry[];
   /** Component-id to array of meshes map for cyan/orange highlight outlines */
   componentMeshMap: Map<ComponentId, THREE.Mesh[]>;
   dispose: () => void;
 }
 
-/**
- * Helper to create a helical coilover spring using TubeGeometry along a spiral curve.
- */
 function createHelicalSpringGeometry(
   radius: number,
   height: number,
@@ -46,12 +53,9 @@ function createHelicalSpringGeometry(
   return new THREE.TubeGeometry(curve, samples, tubeRadius, 8, false);
 }
 
-/**
- * Helper to create a realistic sculpted low-profile tyre profile via LatheGeometry.
- */
 function createTyreGeometry(outerR: number, innerR: number, width: number): THREE.LatheGeometry {
   const hw = width / 2;
-  const bulge = width * 0.06;
+  const bulge = width * 0.062;
   const pts = [
     new THREE.Vector2(innerR, -hw * 0.9),
     new THREE.Vector2(innerR + (outerR - innerR) * 0.45, -hw - bulge),
@@ -62,15 +66,16 @@ function createTyreGeometry(outerR: number, innerR: number, width: number): THRE
     new THREE.Vector2(innerR + (outerR - innerR) * 0.45, hw + bulge),
     new THREE.Vector2(innerR, hw * 0.9),
   ];
-  const geo = new THREE.LatheGeometry(pts, 40);
-  geo.rotateZ(Math.PI / 2); // Align wheel axis along X
+  const geo = new THREE.LatheGeometry(pts, 44);
+  geo.rotateZ(Math.PI / 2);
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
- * Builds an ultra-detailed, sculptural GT supercar rig with 32 individually identifiable,
- * raycastable components across Exterior, Engine & Performance, Braking & Suspension, and Interior.
+ * Builds an ultra-detailed, photorealistically shaded GT supercar rig with 32 individually
+ * identifiable, raycastable components AND calibrated non-overlapping Exploded View offsets
+ * separating Exterior, Engine, Braking/Suspension, and Interior assemblies cleanly.
  * Coordinate system: +Z = Front, -Z = Rear, +Y = Up (wheels sit flush on Y = 0), X = Width.
  */
 export function buildDemoCar(
@@ -91,6 +96,14 @@ export function buildDemoCar(
   const paintMeshes: THREE.Mesh[] = [];
   const cutawayMaterials: THREE.MeshPhysicalMaterial[] = [];
   const componentMeshMap = new Map<ComponentId, THREE.Mesh[]>();
+  const explodeEntries: ExplodeEntry[] = [];
+  const categoryGroups: Record<keyof PartVisibilityState, THREE.Object3D[]> = {
+    exterior: [],
+    engine: [],
+    braking: [],
+    interior: [],
+  };
+
   const disposableGeos: THREE.BufferGeometry[] = [];
   const disposableMats: THREE.Material[] = [];
 
@@ -103,7 +116,24 @@ export function buildDemoCar(
     return m;
   };
 
-  // Shared PBR Materials
+  const registerExplode = (
+    group: THREE.Object3D,
+    offset: [number, number, number],
+    category: keyof PartVisibilityState
+  ) => {
+    categoryGroups[category].push(group);
+    if (!fusedFallbackOnly) {
+      explodeEntries.push({
+        group,
+        origin: group.position.clone(),
+        offset: new THREE.Vector3(offset[0], offset[1], offset[2]),
+      });
+    }
+    root.add(group);
+    return group;
+  };
+
+  // Upgraded Photorealistic PBR Materials
   const paintMaterial = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(initialFinish.hex),
@@ -111,7 +141,8 @@ export function buildDemoCar(
       roughness: initialFinish.roughness,
       clearcoat: initialFinish.clearcoat,
       clearcoatRoughness: initialFinish.clearcoatRoughness,
-      envMapIntensity: 1.35,
+      reflectivity: 1.0,
+      envMapIntensity: 1.45,
       transparent: false,
       opacity: 1,
     })
@@ -124,10 +155,11 @@ export function buildDemoCar(
       map: textures.carbonAlbedo,
       bumpMap: textures.carbonBump,
       bumpScale: 0.008,
-      metalness: 0.35,
-      roughness: 0.38,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.22,
+      metalness: 0.38,
+      roughness: 0.34,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.2,
       transparent: false,
       opacity: 1,
     })
@@ -136,69 +168,75 @@ export function buildDemoCar(
 
   const darkTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x121418,
-      metalness: 0.25,
-      roughness: 0.68,
+      color: 0x101216,
+      metalness: 0.28,
+      roughness: 0.62,
     })
   );
 
   const alloyMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x454a54,
-      metalness: 0.92,
-      roughness: 0.24,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.2,
+      color: 0x4b525e,
+      metalness: 0.94,
+      roughness: 0.2,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 1.5,
     })
   );
 
   const machinedAlloyMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xbec5cf,
-      metalness: 0.95,
-      roughness: 0.2,
+    new THREE.MeshPhysicalMaterial({
+      color: 0xc9d0da,
+      metalness: 0.96,
+      roughness: 0.16,
+      clearcoat: 0.25,
+      envMapIntensity: 1.6,
     })
   );
 
   const titaniumMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x9b9288,
+      color: 0xa4998e,
       metalness: 0.92,
-      roughness: 0.26,
+      roughness: 0.24,
+      envMapIntensity: 1.45,
     })
   );
 
   const engineBlockMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x868d98,
-      metalness: 0.85,
-      roughness: 0.36,
+      color: 0x8b929d,
+      metalness: 0.86,
+      roughness: 0.32,
+      envMapIntensity: 1.35,
     })
   );
 
   const tyreMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x16181c,
+      color: 0x15171b,
       bumpMap: textures.tyreTreadBump,
-      bumpScale: 0.012,
-      metalness: 0.05,
-      roughness: 0.88,
+      bumpScale: 0.014,
+      metalness: 0.06,
+      roughness: 0.86,
     })
   );
 
   const glassMaterial = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x0c131d,
-      metalness: 0.08,
-      roughness: 0.06,
-      transmission: isSoftwareGl ? 0 : 0.72,
+      color: 0x0c1420,
+      metalness: 0.1,
+      roughness: 0.04,
+      transmission: isSoftwareGl ? 0 : 0.76,
       thickness: 0.14,
-      ior: 1.5,
+      ior: 1.52,
       transparent: true,
-      opacity: isSoftwareGl ? 0.52 : 0.92,
+      opacity: isSoftwareGl ? 0.5 : 0.92,
       depthWrite: false,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.5,
     })
   );
 
@@ -206,18 +244,18 @@ export function buildDemoCar(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.grilleMap,
-      metalness: 0.6,
-      roughness: 0.5,
+      metalness: 0.68,
+      roughness: 0.44,
     })
   );
 
   const headlightMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xdff6ff,
-      emissive: 0xd6f4ff,
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
-      metalness: 0.2,
+      color: 0xe6f8ff,
+      emissive: 0xdff6ff,
+      emissiveIntensity: 2.4,
+      roughness: 0.12,
+      metalness: 0.25,
     })
   );
 
@@ -225,8 +263,8 @@ export function buildDemoCar(
     new THREE.MeshStandardMaterial({
       color: 0xff1e2d,
       emissive: 0xff1224,
-      emissiveIntensity: 2.4,
-      roughness: 0.18,
+      emissiveIntensity: 2.6,
+      roughness: 0.16,
       metalness: 0.15,
     })
   );
@@ -234,10 +272,10 @@ export function buildDemoCar(
   const caliperMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xe65a00,
-      metalness: 0.45,
-      roughness: 0.28,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.15,
+      metalness: 0.48,
+      roughness: 0.24,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
     })
   );
 
@@ -245,40 +283,43 @@ export function buildDemoCar(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.brakeDiscMap,
-      metalness: 0.62,
-      roughness: 0.42,
+      metalness: 0.68,
+      roughness: 0.36,
     })
   );
 
   const springMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xff6b00,
-      metalness: 0.72,
-      roughness: 0.28,
+      metalness: 0.76,
+      roughness: 0.24,
     })
   );
 
   const alcantaraMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1a1c21,
+    new THREE.MeshPhysicalMaterial({
+      color: 0x1a1c22,
       metalness: 0.04,
       roughness: 0.94,
+      sheen: 0.35,
+      sheenRoughness: 0.7,
+      sheenColor: new THREE.Color(0x3a3f4a),
     })
   );
 
   const batteryMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1e2b38,
-      metalness: 0.78,
-      roughness: 0.32,
+      color: 0x1e2c3b,
+      metalness: 0.8,
+      roughness: 0.28,
     })
   );
 
   const hvOrangeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xf97316,
-      metalness: 0.25,
-      roughness: 0.42,
+      metalness: 0.28,
+      roughness: 0.38,
     })
   );
 
@@ -286,8 +327,8 @@ export function buildDemoCar(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.radiatorFinMap,
-      metalness: 0.82,
-      roughness: 0.38,
+      metalness: 0.84,
+      roughness: 0.35,
     })
   );
 
@@ -297,8 +338,8 @@ export function buildDemoCar(
       map: textures.clusterScreenMap,
       emissive: 0xffffff,
       emissiveMap: textures.clusterScreenMap,
-      emissiveIntensity: 1.15,
-      roughness: 0.15,
+      emissiveIntensity: 1.2,
+      roughness: 0.14,
     })
   );
 
@@ -308,18 +349,18 @@ export function buildDemoCar(
       map: textures.infotainmentScreenMap,
       emissive: 0xffffff,
       emissiveMap: textures.infotainmentScreenMap,
-      emissiveIntensity: 1.05,
-      roughness: 0.15,
+      emissiveIntensity: 1.1,
+      roughness: 0.14,
     })
   );
 
   const registerMesh = (
     mesh: THREE.Mesh,
     componentId: ComponentId,
-    options?: { isPaint?: boolean; castShadow?: boolean }
+    opts?: { isPaint?: boolean; castShadow?: boolean }
   ) => {
     mesh.name = `${componentId}_${mesh.name || 'part'}`;
-    mesh.castShadow = options?.castShadow ?? true;
+    mesh.castShadow = opts?.castShadow ?? true;
     mesh.receiveShadow = true;
 
     if (!fusedFallbackOnly) {
@@ -330,13 +371,13 @@ export function buildDemoCar(
       componentMeshMap.set(componentId, list);
     }
 
-    if (options?.isPaint) {
+    if (opts?.isPaint) {
       paintMeshes.push(mesh);
     }
     return mesh;
   };
 
-  // Structural inner chassis floor (always visible under cutaway)
+  // Structural inner chassis floor tub (stationary anchor center for Exploded View!)
   const chassisGroup = new THREE.Group();
   chassisGroup.name = 'chassis_tub';
   const floorGeo = trackGeo(new THREE.BoxGeometry(1.56, 0.08, 3.8));
@@ -346,7 +387,6 @@ export function buildDemoCar(
   floorMesh.castShadow = true;
   chassisGroup.add(floorMesh);
 
-  // Rocker side skirts (left & right)
   for (const side of [-1, 1]) {
     const skirtGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.1, 2.02));
     const skirt = new THREE.Mesh(skirtGeo, carbonMat);
@@ -356,34 +396,22 @@ export function buildDemoCar(
   }
   root.add(chassisGroup);
 
-  // ══════════════════ SCULPTED BODY PROFILE & FENDERS ══════════════════
+  // ══════════════════ SCULPTED SIDE BODY FLANKS (Exterior) ══════════════════
   const bodyZLen = silhouetteStyle === 'strada-gt' ? 1.05 : 1.0;
   const frontZ = 1.38;
   const rearZ = -1.36;
 
-  // Main sculpted side body fenders via ExtrudeGeometry with real curved wheel-arch cutouts
   const sideShape = new THREE.Shape();
-  // Shape coordinates: x = Z (+front to right), y = Y (up)
   sideShape.moveTo(-2.22 * bodyZLen, 0.24);
-  // Under rear bumper
   sideShape.lineTo(-1.82, 0.2);
-  // Rear wheel arch cutout (center -1.36, radius ~0.415)
   sideShape.absarc(rearZ, 0.365, 0.415, Math.PI + 0.35, -0.35, true);
-  // Rocker line between wheels
   sideShape.lineTo(0.95, 0.18);
-  // Front wheel arch cutout (center +1.38, radius ~0.40)
   sideShape.absarc(frontZ, 0.35, 0.4, Math.PI + 0.35, -0.35, true);
-  // Lower front nose
   sideShape.lineTo(2.26, 0.24);
-  // Front fascia curve rising to headlight
   sideShape.quadraticCurveTo(2.34, 0.48, 2.1, 0.62);
-  // Sculpted front fender arch over wheel
   sideShape.bezierCurveTo(1.85, 0.78, 1.48, 0.86, 1.05, 0.78);
-  // Waistline slope toward rear haunch
   sideShape.bezierCurveTo(0.45, 0.76, -0.45, 0.79, -0.95, 0.89);
-  // Muscular rear haunch over rear wheel
   sideShape.bezierCurveTo(-1.35, 0.96, -1.78, 0.94, -2.18, 0.82);
-  // Rear tail taper
   sideShape.quadraticCurveTo(-2.31, 0.68, -2.22 * bodyZLen, 0.24);
 
   const sideFlankGeo = trackGeo(
@@ -396,32 +424,25 @@ export function buildDemoCar(
       curveSegments: 24,
     })
   );
-  // Rotate so shape X maps to +Z, extrusion depth maps to X
   sideFlankGeo.rotateY(-Math.PI / 2);
 
-  const leftFlank = new THREE.Mesh(sideFlankGeo, paintMaterial);
-  leftFlank.position.set(-0.62, 0, 0);
-  leftFlank.name = 'left_fender_quarter';
-  leftFlank.castShadow = true;
-  leftFlank.receiveShadow = true;
-  paintMeshes.push(leftFlank);
-  root.add(leftFlank);
-
-  const rightFlank = new THREE.Mesh(sideFlankGeo, paintMaterial);
-  rightFlank.position.set(0.9, 0, 0);
-  rightFlank.name = 'right_fender_quarter';
-  rightFlank.castShadow = true;
-  rightFlank.receiveShadow = true;
-  paintMeshes.push(rightFlank);
-  root.add(rightFlank);
-
-  // Subtle side aero intake scoops ahead of rear fenders
   for (const side of [-1, 1]) {
+    const flankGroup = new THREE.Group();
+    const flank = new THREE.Mesh(sideFlankGeo, paintMaterial);
+    flank.position.set(side === -1 ? -0.62 : 0.9, 0, 0);
+    flank.name = side === -1 ? 'left_fender_quarter' : 'right_fender_quarter';
+    flank.castShadow = true;
+    flank.receiveShadow = true;
+    paintMeshes.push(flank);
+    flankGroup.add(flank);
+
     const scoopGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.34, 0.56));
     const scoop = new THREE.Mesh(scoopGeo, darkTrimMat);
     scoop.position.set(side * 0.93, 0.56, -0.62);
     scoop.rotation.y = side * -0.14;
-    root.add(scoop);
+    flankGroup.add(scoop);
+
+    registerExplode(flankGroup, [side * 0.72, 0.42, 0], 'exterior');
   }
 
   // ══════════════════ 1. FRONT BUMPER & SPLITTER ══════════════════
@@ -430,17 +451,14 @@ export function buildDemoCar(
   const bumperMain = registerMesh(new THREE.Mesh(bumperMainGeo, paintMaterial), 'front_bumper', {
     isPaint: true,
   });
-  bumperMain.name = 'front_bumper_shell';
   bumperMain.position.set(0, 0.42, 2.08);
   frontBumperGroup.add(bumperMain);
 
   const splitterGeo = trackGeo(new THREE.BoxGeometry(1.94, 0.045, 0.48));
   const splitter = registerMesh(new THREE.Mesh(splitterGeo, carbonMat), 'front_bumper');
-  splitter.name = 'front_splitter_lip';
   splitter.position.set(0, 0.17, 2.15);
   frontBumperGroup.add(splitter);
 
-  // Corner aero canard fins
   for (const side of [-1, 1]) {
     const canardGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.03, 0.28));
     const canard = registerMesh(new THREE.Mesh(canardGeo, carbonMat), 'front_bumper');
@@ -448,31 +466,31 @@ export function buildDemoCar(
     canard.rotation.z = side * 0.25;
     frontBumperGroup.add(canard);
   }
-  root.add(frontBumperGroup);
+  registerExplode(frontBumperGroup, [0, -0.06, 1.08], 'exterior');
 
   // ══════════════════ 2. FRONT GRILLE ══════════════════
+  const grilleGroup = new THREE.Group();
   const grilleGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.2, 0.08));
   const grilleMesh = registerMesh(new THREE.Mesh(grilleGeo, grilleMat), 'front_grille');
-  grilleMesh.name = 'front_grille_mesh';
   grilleMesh.position.set(0, 0.31, 2.28);
-  root.add(grilleMesh);
+  grilleGroup.add(grilleMesh);
 
-  // Horizontal active aero blade inside grille
   const bladeGeo = trackGeo(new THREE.BoxGeometry(1.32, 0.025, 0.1));
   const grilleBlade = registerMesh(new THREE.Mesh(bladeGeo, darkTrimMat), 'front_grille');
   grilleBlade.position.set(0, 0.31, 2.29);
-  root.add(grilleBlade);
+  grilleGroup.add(grilleBlade);
+  registerExplode(grilleGroup, [0, -0.04, 1.48], 'exterior');
 
   // ══════════════════ 3. HEADLIGHTS ══════════════════
   for (const side of [-1, 1]) {
+    const hlGroup = new THREE.Group();
     const housingGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.09, 0.32));
     const housing = registerMesh(new THREE.Mesh(housingGeo, darkTrimMat), 'headlights');
     housing.position.set(side * 0.68, 0.59, 2.04);
     housing.rotation.y = side * -0.22;
     housing.rotation.x = 0.2;
-    root.add(housing);
+    hlGroup.add(housing);
 
-    // Sharp LED DRL signature blade
     const drlGeo = trackGeo(
       new THREE.BoxGeometry(silhouetteStyle === 'volta-ev' ? 0.85 : 0.42, 0.028, 0.06)
     );
@@ -483,10 +501,11 @@ export function buildDemoCar(
       2.18
     );
     drl.rotation.y = silhouetteStyle === 'volta-ev' ? 0 : side * -0.22;
-    root.add(drl);
+    hlGroup.add(drl);
+    registerExplode(hlGroup, [side * 0.28, 0.18, 0.96], 'exterior');
   }
 
-  // ══════════════════ 4. BONNET / HOOD (Hinged Pivot!) ══════════════════
+  // ══════════════════ 4. BONNET / HOOD (Hinged Pivot + Explode) ══════════════════
   const bonnetPivot = new THREE.Group();
   bonnetPivot.name = 'bonnet_pivot';
   bonnetPivot.position.set(0, 0.77, 0.94);
@@ -511,19 +530,18 @@ export function buildDemoCar(
   const hoodMesh = registerMesh(new THREE.Mesh(hoodGeo, paintMaterial), 'bonnet', {
     isPaint: true,
   });
-  hoodMesh.name = 'bonnet_shell';
   hoodMesh.position.set(0.66, 0.02, 0);
   bonnetPivot.add(hoodMesh);
 
-  // Subtle hood aero extraction vent
   const hoodVentGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.025, 0.24));
   const hoodVent = registerMesh(new THREE.Mesh(hoodVentGeo, carbonMat), 'bonnet');
   hoodVent.position.set(0, -0.09, 0.68);
   hoodVent.rotation.x = 0.2;
   bonnetPivot.add(hoodVent);
-  root.add(bonnetPivot);
+  registerExplode(bonnetPivot, [0, 0.95, 0.46], 'exterior');
 
-  // ══════════════════ 5. ROOF & FASTBACK DECK ══════════════════
+  // ══════════════════ 5. ROOF & PILLARS ══════════════════
+  const roofGroup = new THREE.Group();
   const roofShape = new THREE.Shape();
   roofShape.moveTo(-1.12, 0.88);
   roofShape.bezierCurveTo(-0.78, 1.18, -0.35, 1.24, 0.14, 1.21);
@@ -546,21 +564,20 @@ export function buildDemoCar(
     'roof',
     { isPaint: silhouetteStyle !== 'apex-gt' }
   );
-  roofMesh.name = 'roof_panel';
   roofMesh.position.set(0.56, 0, 0);
-  root.add(roofMesh);
+  roofGroup.add(roofMesh);
 
-  // A-pillars & C-pillars connecting roof cleanly to fenders
   for (const side of [-1, 1]) {
     const aPillarGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.06, 0.92));
     const aPillar = registerMesh(new THREE.Mesh(aPillarGeo, darkTrimMat), 'roof');
     aPillar.position.set(side * 0.62, 0.99, 0.56);
     aPillar.rotation.x = 0.45;
     aPillar.rotation.z = side * 0.12;
-    root.add(aPillar);
+    roofGroup.add(aPillar);
   }
+  registerExplode(roofGroup, [0, 1.38, 0], 'exterior');
 
-  // Rear engine deck cover (hinged behind cabin for cutaway & open-panels inspection)
+  // Engine Deck Cover (rear hinged)
   const engineCoverPivot = new THREE.Group();
   engineCoverPivot.name = 'engine_cover_pivot';
   engineCoverPivot.position.set(0, 0.94, -0.58);
@@ -573,22 +590,21 @@ export function buildDemoCar(
   deckMesh.rotation.x = -0.08;
   engineCoverPivot.add(deckMesh);
 
-  // Clear louvered window panel above engine bay
   const engineGlassGeo = trackGeo(new THREE.BoxGeometry(0.84, 0.03, 0.78));
   const engineGlass = registerMesh(new THREE.Mesh(engineGlassGeo, glassMaterial), 'windows');
   engineGlass.position.set(0, 0.0, -0.54);
   engineGlass.rotation.x = -0.08;
   engineCoverPivot.add(engineGlass);
-  root.add(engineCoverPivot);
+  registerExplode(engineCoverPivot, [0, 1.16, -0.62], 'exterior');
 
   // ══════════════════ 6. WINDOWS (Windscreen & Side Glass) ══════════════════
+  const windowsGroup = new THREE.Group();
   const windshieldGeo = trackGeo(new THREE.BoxGeometry(1.22, 0.03, 0.98));
   const windshield = registerMesh(new THREE.Mesh(windshieldGeo, glassMaterial), 'windows');
-  windshield.name = 'windscreen_glass';
   windshield.position.set(0, 1.0, 0.58);
   windshield.rotation.x = 0.47;
   windshield.renderOrder = 3;
-  root.add(windshield);
+  windowsGroup.add(windshield);
 
   for (const side of [-1, 1]) {
     const sideWinShape = new THREE.Shape();
@@ -604,10 +620,11 @@ export function buildDemoCar(
     sideWin.position.set(side * 0.67, 0.01, 0);
     sideWin.rotation.z = side * -0.18;
     sideWin.renderOrder = 3;
-    root.add(sideWin);
+    windowsGroup.add(sideWin);
   }
+  registerExplode(windowsGroup, [0, 1.62, 0.28], 'exterior');
 
-  // ══════════════════ 7. DOORS (Left & Right Hinged Pivots) ══════════════════
+  // ══════════════════ 7. DOORS (Left & Right Hinged + Explode) ══════════════════
   const makeDoor = (side: -1 | 1): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.93, 0.52, 0.72);
@@ -619,13 +636,11 @@ export function buildDemoCar(
     doorMesh.position.set(side * 0.03, 0, -0.63);
     pivot.add(doorMesh);
 
-    // Flush aero door handle
     const handleGeo = trackGeo(new THREE.BoxGeometry(0.03, 0.036, 0.2));
     const handle = registerMesh(new THREE.Mesh(handleGeo, darkTrimMat), 'doors');
     handle.position.set(side * 0.095, 0.14, -0.96);
     pivot.add(handle);
 
-    // Lower sculpted door crease blade
     const creaseGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.11, 0.96));
     const crease = registerMesh(new THREE.Mesh(creaseGeo, carbonMat), 'doors');
     crease.position.set(side * 0.085, -0.14, -0.64);
@@ -635,108 +650,111 @@ export function buildDemoCar(
     return pivot;
   };
 
-  const doorLeftPivot = makeDoor(-1);
-  const doorRightPivot = makeDoor(1);
-  root.add(doorLeftPivot);
-  root.add(doorRightPivot);
+  const doorLeftPivot = registerExplode(makeDoor(-1), [-1.18, 0.18, 0], 'exterior') as THREE.Group;
+  const doorRightPivot = registerExplode(makeDoor(1), [1.18, 0.18, 0], 'exterior') as THREE.Group;
 
   // ══════════════════ 8. SIDE MIRRORS ══════════════════
   for (const side of [-1, 1]) {
+    const mirGroup = new THREE.Group();
     const stalkGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.04, 0.07));
     const stalk = registerMesh(new THREE.Mesh(stalkGeo, darkTrimMat), 'side_mirrors');
     stalk.position.set(side * 0.94, 0.82, 0.66);
     stalk.rotation.z = side * 0.35;
-    root.add(stalk);
+    mirGroup.add(stalk);
 
     const capGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.09, 0.16));
     const cap = registerMesh(new THREE.Mesh(capGeo, carbonMat), 'side_mirrors');
     cap.position.set(side * 1.04, 0.87, 0.64);
     cap.rotation.y = side * -0.18;
-    root.add(cap);
+    mirGroup.add(cap);
+
+    registerExplode(mirGroup, [side * 1.48, 0.42, 0.25], 'exterior');
   }
 
   // ══════════════════ 9. REAR BUMPER, TAIL LIGHTS, DIFFUSER & EXHAUST ══════════════════
+  const rearBumperGroup = new THREE.Group();
   const rearBumperGeo = trackGeo(new THREE.BoxGeometry(1.88, 0.42, 0.28));
   const rearBumper = registerMesh(new THREE.Mesh(rearBumperGeo, paintMaterial), 'rear_bumper', {
     isPaint: true,
   });
-  rearBumper.name = 'rear_bumper_fascia';
   rearBumper.position.set(0, 0.56, -2.14);
-  root.add(rearBumper);
+  rearBumperGroup.add(rearBumper);
 
-  // Rear heat extraction vents
   for (const side of [-1, 1]) {
     const rVentGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.18, 0.08));
     const rVent = registerMesh(new THREE.Mesh(rVentGeo, grilleMat), 'rear_bumper');
     rVent.position.set(side * 0.58, 0.56, -2.26);
-    root.add(rVent);
+    rearBumperGroup.add(rVent);
   }
+  registerExplode(rearBumperGroup, [0, -0.02, -1.06], 'exterior');
 
-  // Full-width sculpted LED tail light blade
+  const tailLightsGroup = new THREE.Group();
   const tlHousingGeo = trackGeo(new THREE.BoxGeometry(1.78, 0.085, 0.1));
   const tlHousing = registerMesh(new THREE.Mesh(tlHousingGeo, darkTrimMat), 'tail_lights');
   tlHousing.position.set(0, 0.76, -2.24);
-  root.add(tlHousing);
+  tailLightsGroup.add(tlHousing);
 
   const tlBladeGeo = trackGeo(new THREE.BoxGeometry(1.7, 0.032, 0.06));
   const tlBlade = registerMesh(new THREE.Mesh(tlBladeGeo, taillightMat), 'tail_lights');
   tlBlade.position.set(0, 0.76, -2.28);
-  root.add(tlBlade);
+  tailLightsGroup.add(tlBlade);
+  registerExplode(tailLightsGroup, [0, 0.28, -1.42], 'exterior');
 
-  // Rear Diffuser with 6 vertical ground-effect strakes
+  const diffuserGroup = new THREE.Group();
   const diffBaseGeo = trackGeo(new THREE.BoxGeometry(1.76, 0.18, 0.34));
   const diffBase = registerMesh(new THREE.Mesh(diffBaseGeo, carbonMat), 'rear_diffuser');
   diffBase.position.set(0, 0.23, -2.1);
   diffBase.rotation.x = 0.24;
-  root.add(diffBase);
+  diffuserGroup.add(diffBase);
 
   for (let i = -2.5; i <= 2.5; i += 1) {
     const finGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.2, 0.42));
     const fin = registerMesh(new THREE.Mesh(finGeo, carbonMat), 'rear_diffuser');
     fin.position.set(i * 0.26, 0.2, -2.13);
     fin.rotation.x = 0.18;
-    root.add(fin);
+    diffuserGroup.add(fin);
   }
+  registerExplode(diffuserGroup, [0, -0.34, -1.2], 'exterior');
 
-  // Quad brushed titanium exhaust tips (skip on pure EV aesthetic subtly? Keep present for demo completeness)
-  const exhaustTipOffsets = [-0.46, -0.32, 0.32, 0.46];
-  exhaustTipOffsets.forEach((ox) => {
+  const exhaustTipsGroup = new THREE.Group();
+  [-0.46, -0.32, 0.32, 0.46].forEach((ox) => {
     const tipGeo = trackGeo(new THREE.CylinderGeometry(0.048, 0.052, 0.22, 20, 1, true));
     tipGeo.rotateX(Math.PI / 2);
     const tip = registerMesh(new THREE.Mesh(tipGeo, titaniumMat), 'exhaust');
     tip.position.set(ox, 0.35, -2.24);
-    root.add(tip);
+    exhaustTipsGroup.add(tip);
 
     const boreGeo = trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.12, 16));
     boreGeo.rotateX(Math.PI / 2);
     const bore = registerMesh(new THREE.Mesh(boreGeo, darkTrimMat), 'exhaust');
     bore.position.set(ox, 0.35, -2.22);
-    root.add(bore);
+    exhaustTipsGroup.add(bore);
   });
+  registerExplode(exhaustTipsGroup, [0, -0.14, -1.52], 'exterior');
 
   // ══════════════════ 10. SWAN-NECK REAR SPOILER ══════════════════
+  const spoilerGroup = new THREE.Group();
   const wingGeo = trackGeo(new THREE.BoxGeometry(1.76, 0.04, 0.34));
   const wingMesh = registerMesh(new THREE.Mesh(wingGeo, carbonMat), 'spoiler');
-  wingMesh.name = 'rear_wing_airfoil';
   wingMesh.position.set(0, 1.04, -2.12);
   wingMesh.rotation.x = 0.12;
-  root.add(wingMesh);
+  spoilerGroup.add(wingMesh);
 
   for (const side of [-1, 1]) {
-    // Endplate
     const epGeo = trackGeo(new THREE.BoxGeometry(0.03, 0.16, 0.4));
     const ep = registerMesh(new THREE.Mesh(epGeo, carbonMat), 'spoiler');
     ep.position.set(side * 0.88, 1.01, -2.12);
-    root.add(ep);
-    // Swan-neck upright strut
+    spoilerGroup.add(ep);
+
     const strutGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.26, 0.16));
     const strut = registerMesh(new THREE.Mesh(strutGeo, darkTrimMat), 'spoiler');
     strut.position.set(side * 0.38, 0.94, -2.02);
     strut.rotation.x = -0.35;
-    root.add(strut);
+    spoilerGroup.add(strut);
   }
+  registerExplode(spoilerGroup, [0, 0.96, -0.92], 'exterior');
 
-  // ══════════════════ 11. WHEELS, TYRES, BRAKES, SUSPENSION, SHOCKS ══════════════════
+  // ══════════════════ 11. WHEELS, TYRES, BRAKES, SUSPENSION, SHOCKS (Separately Exploded!) ══════════════════
   const wheelConfigs = [
     { id: 'fl', x: -0.88, z: frontZ, outerR: 0.35, innerR: 0.255, width: 0.28, side: -1 },
     { id: 'fr', x: 0.88, z: frontZ, outerR: 0.35, innerR: 0.255, width: 0.28, side: 1 },
@@ -747,39 +765,36 @@ export function buildDemoCar(
   const springGeo = trackGeo(createHelicalSpringGeometry(0.042, 0.26, 7, 0.008));
 
   wheelConfigs.forEach((wc) => {
-    const cornerGroup = new THREE.Group();
-    cornerGroup.name = `wheel_corner_${wc.id}`;
-    cornerGroup.position.set(wc.x, wc.outerR, wc.z);
-
-    // Performance Tyre
+    // Separate Tyre Group (separates furthest outboard like CAD reference!)
+    const tyreGroup = new THREE.Group();
+    tyreGroup.position.set(wc.x, wc.outerR, wc.z);
     const tyreGeo = trackGeo(createTyreGeometry(wc.outerR, wc.innerR, wc.width));
     const tyre = registerMesh(new THREE.Mesh(tyreGeo, tyreMat), 'tyres');
     tyre.name = `tyre_${wc.id}`;
-    cornerGroup.add(tyre);
+    tyreGroup.add(tyre);
+    registerExplode(tyreGroup, [wc.side * 1.48, 0, wc.z > 0 ? 0.14 : -0.14], 'exterior');
 
-    // Outer Forged Rim Barrel
+    // Separate Forged Rim Wheel Group
+    const wheelGroup = new THREE.Group();
+    wheelGroup.position.set(wc.x, wc.outerR, wc.z);
     const barrelGeo = trackGeo(
       new THREE.CylinderGeometry(wc.innerR, wc.innerR, wc.width * 0.84, 32, 1, true)
     );
     barrelGeo.rotateZ(Math.PI / 2);
-    const barrel = registerMesh(new THREE.Mesh(barrelGeo, alloyMat), 'wheels');
-    cornerGroup.add(barrel);
+    wheelGroup.add(registerMesh(new THREE.Mesh(barrelGeo, alloyMat), 'wheels'));
 
-    // Machined rim lip face
     const lipGeo = trackGeo(new THREE.TorusGeometry(wc.innerR - 0.008, 0.014, 12, 36));
     lipGeo.rotateY(Math.PI / 2);
     const lip = registerMesh(new THREE.Mesh(lipGeo, machinedAlloyMat), 'wheels');
     lip.position.x = wc.side * (wc.width * 0.42);
-    cornerGroup.add(lip);
+    wheelGroup.add(lip);
 
-    // Centre-lock hub nut
     const hubGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.072, 0.06, 18));
     hubGeo.rotateZ(Math.PI / 2);
     const hub = registerMesh(new THREE.Mesh(hubGeo, machinedAlloyMat), 'wheels');
     hub.position.x = wc.side * (wc.width * 0.34);
-    cornerGroup.add(hub);
+    wheelGroup.add(hub);
 
-    // 10 Forged Y-Spokes
     for (let s = 0; s < 5; s++) {
       const baseAngle = (s / 5) * Math.PI * 2;
       for (const fork of [-0.17, 0.17]) {
@@ -793,30 +808,35 @@ export function buildDemoCar(
           Math.sin(ang) * dist
         );
         spoke.rotation.x = ang;
-        cornerGroup.add(spoke);
+        wheelGroup.add(spoke);
       }
     }
+    registerExplode(wheelGroup, [wc.side * 1.02, 0, wc.z > 0 ? 0.14 : -0.14], 'exterior');
 
-    // Cross-drilled Carbon-Ceramic Brake Disc
+    // Separate Brake Disc Group
+    const discGroup = new THREE.Group();
+    discGroup.position.set(wc.x, wc.outerR, wc.z);
     const discR = wc.innerR * 0.78;
     const discGeo = trackGeo(new THREE.CylinderGeometry(discR, discR, 0.032, 36));
     discGeo.rotateZ(Math.PI / 2);
     const disc = registerMesh(new THREE.Mesh(discGeo, brakeDiscMat), 'brake_discs');
     disc.position.x = wc.side * 0.02;
-    cornerGroup.add(disc);
+    discGroup.add(disc);
+    registerExplode(discGroup, [wc.side * 0.62, 0, wc.z > 0 ? 0.14 : -0.14], 'braking');
 
-    // 6-Piston Forged Monobloc Orange Brake Caliper
+    // Separate Brake Caliper Group
+    const calGroup = new THREE.Group();
+    calGroup.position.set(wc.x, wc.outerR, wc.z);
     const calGeo = trackGeo(new THREE.BoxGeometry(0.088, 0.155, 0.11));
     const caliper = registerMesh(new THREE.Mesh(calGeo, caliperMat), 'brake_calipers');
-    caliper.position.set(
-      wc.side * 0.035,
-      0.06,
-      wc.z > 0 ? -discR * 0.8 : discR * 0.8
-    );
+    caliper.position.set(wc.side * 0.035, 0.06, wc.z > 0 ? -discR * 0.8 : discR * 0.8);
     caliper.rotation.x = wc.z > 0 ? 0.38 : -0.38;
-    cornerGroup.add(caliper);
+    calGroup.add(caliper);
+    registerExplode(calGroup, [wc.side * 0.78, 0.24, wc.z > 0 ? 0.14 : -0.14], 'braking');
 
-    // Double-Wishbone Suspension Control Arms (inboard from wheel upright)
+    // Separate Double-Wishbone Suspension Group
+    const suspGroup = new THREE.Group();
+    suspGroup.position.set(wc.x, wc.outerR, wc.z);
     const armLen = 0.34;
     for (const yOff of [-0.09, 0.11]) {
       for (const zOff of [-0.09, 0.09]) {
@@ -825,115 +845,130 @@ export function buildDemoCar(
         const arm = registerMesh(new THREE.Mesh(armGeo, machinedAlloyMat), 'suspension');
         arm.position.set(-wc.side * 0.18, yOff, zOff * 0.65);
         arm.rotation.y = wc.side * zOff * 1.4;
-        cornerGroup.add(arm);
+        suspGroup.add(arm);
       }
     }
+    registerExplode(suspGroup, [wc.side * 0.34, -0.18, wc.z > 0 ? 0.1 : -0.1], 'braking');
 
-    // Coilover Shock Absorber + Helical Titanium Spring
+    // Separate Coilover Shock Absorber Group
+    const shockGroup = new THREE.Group();
+    shockGroup.position.set(wc.x, wc.outerR, wc.z);
     const damperGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 14));
     const damper = registerMesh(new THREE.Mesh(damperGeo, alloyMat), 'shock_absorbers');
     damper.position.set(-wc.side * 0.22, 0.16, 0);
     damper.rotation.z = wc.side * -0.22;
-    cornerGroup.add(damper);
+    shockGroup.add(damper);
 
     const springMesh = registerMesh(new THREE.Mesh(springGeo, springMat), 'shock_absorbers');
     springMesh.position.set(-wc.side * 0.22, 0.18, 0);
     springMesh.rotation.z = wc.side * -0.22;
-    cornerGroup.add(springMesh);
-
-    root.add(cornerGroup);
+    shockGroup.add(springMesh);
+    registerExplode(shockGroup, [wc.side * 0.32, 0.36, wc.z > 0 ? 0.1 : -0.1], 'braking');
   });
 
-  // ══════════════════ 12. ENGINE & PERFORMANCE BAY ══════════════════
-  // V8 Engine Block & Carbon Intake Plenums (mid-mounted behind seats)
+  // ══════════════════ 12. ENGINE & PERFORMANCE BAY (Separately Exploded!) ══════════════════
+  // Engine Block Group
+  const engineBlockGroup = new THREE.Group();
   const engineBlockGeo = trackGeo(new THREE.BoxGeometry(0.58, 0.34, 0.68));
   const engineBlock = registerMesh(new THREE.Mesh(engineBlockGeo, engineBlockMat), 'engine');
   engineBlock.position.set(0, 0.48, -0.84);
-  root.add(engineBlock);
+  engineBlockGroup.add(engineBlock);
 
   for (const side of [-1, 1]) {
-    // Angled cylinder banks
     const bankGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.22, 0.64));
     const bank = registerMesh(new THREE.Mesh(bankGeo, engineBlockMat), 'engine');
     bank.position.set(side * 0.24, 0.6, -0.84);
     bank.rotation.z = side * -0.58;
-    root.add(bank);
+    engineBlockGroup.add(bank);
 
-    // Carbon intake plenum chambers
-    const plenumGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.12, 0.56));
-    const plenum = registerMesh(new THREE.Mesh(plenumGeo, carbonMat), 'engine');
-    plenum.position.set(side * 0.15, 0.76, -0.84);
-    root.add(plenum);
-
-    // Orange coil-pack accent strip
     const coilGeo = trackGeo(new THREE.BoxGeometry(0.035, 0.03, 0.5));
     const coil = registerMesh(new THREE.Mesh(coilGeo, hvOrangeMat), 'engine');
     coil.position.set(side * 0.28, 0.68, -0.84);
     coil.rotation.z = side * -0.58;
-    root.add(coil);
+    engineBlockGroup.add(coil);
+  }
+  registerExplode(engineBlockGroup, [0, 0.58, -0.28], 'engine');
 
-    // Twin Turbochargers
+  // Separate Intake Plenum Assembly (lifts higher above engine block!)
+  const intakeGroup = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const plenumGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.12, 0.56));
+    const plenum = registerMesh(new THREE.Mesh(plenumGeo, carbonMat), 'engine');
+    plenum.position.set(side * 0.15, 0.76, -0.84);
+    intakeGroup.add(plenum);
+  }
+  registerExplode(intakeGroup, [0, 0.96, -0.28], 'engine');
+
+  // Separate Twin Turbochargers (fan left & right outward from engine)
+  for (const side of [-1, 1]) {
+    const turboGroup = new THREE.Group();
     const scrollGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.042, 14, 24));
     scrollGeo.rotateY(Math.PI / 2);
     const turbo = registerMesh(new THREE.Mesh(scrollGeo, machinedAlloyMat), 'turbocharger');
     turbo.position.set(side * 0.38, 0.56, -0.96);
-    root.add(turbo);
+    turboGroup.add(turbo);
 
     const turbineGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.11, 16));
     turbineGeo.rotateZ(Math.PI / 2);
     const turbine = registerMesh(new THREE.Mesh(turbineGeo, titaniumMat), 'turbocharger');
     turbine.position.set(side * 0.44, 0.56, -0.96);
-    root.add(turbine);
+    turboGroup.add(turbine);
 
-    // Brushed titanium charge pipe sweeping forward to intake plenum
     const chargeCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.38, 0.63, -0.9),
       new THREE.Vector3(side * 0.34, 0.79, -0.68),
       new THREE.Vector3(side * 0.16, 0.77, -0.62),
     ]);
     const pipeGeo = trackGeo(new THREE.TubeGeometry(chargeCurve, 18, 0.028, 10, false));
-    const pipe = registerMesh(new THREE.Mesh(pipeGeo, titaniumMat), 'turbocharger');
-    root.add(pipe);
+    turboGroup.add(registerMesh(new THREE.Mesh(pipeGeo, titaniumMat), 'turbocharger'));
+
+    registerExplode(turboGroup, [side * 0.52, 0.72, -0.35], 'engine');
   }
 
-  // Angled Front Radiator & Twin Cooling Fans
+  // Separate Front Radiator Group
+  const radGroup = new THREE.Group();
   const radGeo = trackGeo(new THREE.BoxGeometry(0.92, 0.34, 0.08));
   const rad = registerMesh(new THREE.Mesh(radGeo, radiatorMat), 'radiator');
   rad.position.set(0, 0.4, 1.88);
   rad.rotation.x = -0.35;
-  root.add(rad);
+  radGroup.add(rad);
 
   for (const side of [-1, 1]) {
     const fanGeo = trackGeo(new THREE.TorusGeometry(0.12, 0.018, 10, 24));
     const fan = registerMesh(new THREE.Mesh(fanGeo, darkTrimMat), 'radiator');
     fan.position.set(side * 0.22, 0.41, 1.82);
     fan.rotation.x = -0.35;
-    root.add(fan);
+    radGroup.add(fan);
   }
+  registerExplode(radGroup, [0, 0.22, 0.65], 'engine');
 
-  // Structural Floor Battery Pack
+  // Separate Floor Battery Pack (drops cleanly below chassis!)
+  const batteryGroup = new THREE.Group();
   const batGeo = trackGeo(new THREE.BoxGeometry(1.12, 0.11, 1.38));
   const battery = registerMesh(new THREE.Mesh(batGeo, batteryMat), 'battery');
   battery.position.set(0, 0.28, 0.18);
-  root.add(battery);
+  batteryGroup.add(battery);
 
-  // High-voltage busbar orange rails on battery top
   for (const side of [-0.34, 0.34]) {
     const railGeo = trackGeo(new THREE.BoxGeometry(0.035, 0.025, 1.18));
     const rail = registerMesh(new THREE.Mesh(railGeo, hvOrangeMat), 'battery');
     rail.position.set(side, 0.345, 0.18);
-    root.add(rail);
+    batteryGroup.add(rail);
   }
+  registerExplode(batteryGroup, [0, -0.45, 0], 'engine');
 
-  // 8-Speed Dual-Clutch Transaxle Transmission
+  // Separate Dual-Clutch Transmission Group
+  const transGroup = new THREE.Group();
   const transGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.24, 0.56, 16));
   transGeo.rotateX(Math.PI / 2);
   const transmission = registerMesh(new THREE.Mesh(transGeo, engineBlockMat), 'transmission');
   transmission.position.set(0, 0.4, -1.42);
-  root.add(transmission);
+  transGroup.add(transmission);
+  registerExplode(transGroup, [0, 0.32, -0.78], 'engine');
 
-  // Exhaust System (Tubular headers + catalytic canisters routing to quad tips)
+  // Separate Titanium Exhaust System Pipes
   for (const side of [-1, 1]) {
+    const exGroup = new THREE.Group();
     const exCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.4, 0.52, -1.02),
       new THREE.Vector3(side * 0.46, 0.38, -1.36),
@@ -941,117 +976,118 @@ export function buildDemoCar(
       new THREE.Vector3(side * 0.39, 0.35, -2.14),
     ]);
     const exPipeGeo = trackGeo(new THREE.TubeGeometry(exCurve, 22, 0.034, 10, false));
-    const exPipe = registerMesh(new THREE.Mesh(exPipeGeo, titaniumMat), 'exhaust_system');
-    root.add(exPipe);
+    exGroup.add(registerMesh(new THREE.Mesh(exPipeGeo, titaniumMat), 'exhaust_system'));
 
     const catGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.3, 16));
     catGeo.rotateX(Math.PI / 2);
     const cat = registerMesh(new THREE.Mesh(catGeo, titaniumMat), 'exhaust_system');
     cat.position.set(side * 0.42, 0.36, -1.68);
-    root.add(cat);
+    exGroup.add(cat);
+    registerExplode(exGroup, [side * 0.42, -0.26, -0.62], 'engine');
   }
 
-  // ══════════════════ 13. INTERIOR COCKPIT ══════════════════
-  // Dashboard wing cowl
+  // ══════════════════ 13. INTERIOR COCKPIT (Layered Upward!) ══════════════════
+  const dashGroup = new THREE.Group();
   const dashGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.24, 0.38));
   const dashboard = registerMesh(new THREE.Mesh(dashGeo, alcantaraMat), 'dashboard');
   dashboard.position.set(0, 0.78, 0.64);
-  root.add(dashboard);
+  dashGroup.add(dashboard);
 
   const dashTrimGeo = trackGeo(new THREE.BoxGeometry(1.32, 0.05, 0.06));
   const dashTrim = registerMesh(new THREE.Mesh(dashTrimGeo, carbonMat), 'dashboard');
   dashTrim.position.set(0, 0.8, 0.45);
-  root.add(dashTrim);
+  dashGroup.add(dashTrim);
+  registerExplode(dashGroup, [0, 0.64, 0.28], 'interior');
 
-  // Digital Instrument Cluster (Left-hand drive driver side)
+  const clusterGroup = new THREE.Group();
   const clusterGeo = trackGeo(new THREE.PlaneGeometry(0.36, 0.13));
   const cluster = registerMesh(new THREE.Mesh(clusterGeo, clusterScreenMat), 'instrument_cluster');
   cluster.position.set(-0.36, 0.87, 0.47);
   cluster.rotation.y = Math.PI;
   cluster.rotation.x = 0.1;
-  root.add(cluster);
+  clusterGroup.add(cluster);
+  registerExplode(clusterGroup, [0, 0.82, 0.26], 'interior');
 
-  // Angled Infotainment Portrait Screen
+  const infoGroup = new THREE.Group();
   const infoGeo = trackGeo(new THREE.PlaneGeometry(0.22, 0.27));
   const infoScreen = registerMesh(new THREE.Mesh(infoGeo, infoScreenMat), 'infotainment_screen');
   infoScreen.position.set(0, 0.74, 0.42);
   infoScreen.rotation.y = Math.PI;
   infoScreen.rotation.x = 0.28;
-  root.add(infoScreen);
+  infoGroup.add(infoScreen);
+  registerExplode(infoGroup, [0, 0.78, 0.12], 'interior');
 
-  // Flat-Bottom Carbon & Alcantara Steering Wheel
   const swGroup = new THREE.Group();
   swGroup.position.set(-0.36, 0.81, 0.32);
   swGroup.rotation.x = -0.32;
-
   const rimGeo = trackGeo(new THREE.TorusGeometry(0.145, 0.018, 12, 32));
-  const rim = registerMesh(new THREE.Mesh(rimGeo, alcantaraMat), 'steering_wheel');
-  swGroup.add(rim);
+  swGroup.add(registerMesh(new THREE.Mesh(rimGeo, alcantaraMat), 'steering_wheel'));
 
   const swHubGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.04, 16));
   swHubGeo.rotateX(Math.PI / 2);
-  const swHub = registerMesh(new THREE.Mesh(swHubGeo, carbonMat), 'steering_wheel');
-  swGroup.add(swHub);
+  swGroup.add(registerMesh(new THREE.Mesh(swHubGeo, carbonMat), 'steering_wheel'));
 
-  // Top-centre signal orange stripe
   const swStripeGeo = trackGeo(new THREE.BoxGeometry(0.02, 0.036, 0.042));
   const swStripe = registerMesh(new THREE.Mesh(swStripeGeo, hvOrangeMat), 'steering_wheel');
   swStripe.position.set(0, 0.145, 0);
   swGroup.add(swStripe);
 
-  // Steering column shaft
   const colGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.032, 0.24, 12));
   colGeo.rotateX(Math.PI / 2);
   const col = registerMesh(new THREE.Mesh(colGeo, darkTrimMat), 'steering_wheel');
   col.position.set(0, 0, 0.12);
   swGroup.add(col);
-  root.add(swGroup);
+  registerExplode(swGroup, [0, 0.78, -0.14], 'interior');
 
-  // Centre Console Structural Bridge
+  const consoleGroup = new THREE.Group();
   const consoleGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.22, 0.82));
   const consoleMesh = registerMesh(new THREE.Mesh(consoleGeo, carbonMat), 'centre_console');
   consoleMesh.position.set(0, 0.48, 0.06);
-  root.add(consoleMesh);
+  consoleGroup.add(consoleMesh);
+  registerExplode(consoleGroup, [0, 0.42, 0], 'interior');
 
-  // Machined Billet Gear Selector
+  const shifterGroup = new THREE.Group();
   const shifterBaseGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.03, 0.14));
   const shifterBase = registerMesh(new THREE.Mesh(shifterBaseGeo, machinedAlloyMat), 'gear_selector');
   shifterBase.position.set(0, 0.6, 0.2);
-  root.add(shifterBase);
+  shifterGroup.add(shifterBase);
 
   const shifterKnobGeo = trackGeo(new THREE.BoxGeometry(0.042, 0.09, 0.056));
   const shifterKnob = registerMesh(new THREE.Mesh(shifterKnobGeo, machinedAlloyMat), 'gear_selector');
   shifterKnob.position.set(0, 0.65, 0.2);
   shifterKnob.rotation.x = -0.18;
-  root.add(shifterKnob);
+  shifterGroup.add(shifterKnob);
+  registerExplode(shifterGroup, [0, 0.62, -0.05], 'interior');
 
-  // Twin Sculpted Carbon Bucket Seats
   for (const side of [-1, 1]) {
+    const seatGroup = new THREE.Group();
     const sx = side * 0.36;
     const cushionGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.11, 0.48));
     const cushion = registerMesh(new THREE.Mesh(cushionGeo, alcantaraMat), 'seats');
     cushion.position.set(sx, 0.42, -0.02);
-    root.add(cushion);
+    seatGroup.add(cushion);
 
     const backrestGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.58, 0.11));
     const backrest = registerMesh(new THREE.Mesh(backrestGeo, alcantaraMat), 'seats');
     backrest.position.set(sx, 0.69, -0.25);
     backrest.rotation.x = -0.24;
-    root.add(backrest);
+    seatGroup.add(backrest);
 
     const bolsterLGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.5, 0.18));
     for (const bs of [-1, 1]) {
       const bolster = registerMesh(new THREE.Mesh(bolsterLGeo, alcantaraMat), 'seats');
       bolster.position.set(sx + bs * 0.2, 0.66, -0.18);
       bolster.rotation.x = -0.24;
-      root.add(bolster);
+      seatGroup.add(bolster);
     }
 
     const shellBackGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.6, 0.035));
     const shellBack = registerMesh(new THREE.Mesh(shellBackGeo, carbonMat), 'seats');
     shellBack.position.set(sx, 0.7, -0.31);
     shellBack.rotation.x = -0.24;
-    root.add(shellBack);
+    seatGroup.add(shellBack);
+
+    registerExplode(seatGroup, [side * 0.26, 0.56, -0.02], 'interior');
   }
 
   return {
@@ -1065,6 +1101,8 @@ export function buildDemoCar(
     engineCoverPivot,
     doorLeftPivot,
     doorRightPivot,
+    categoryGroups,
+    explodeEntries,
     componentMeshMap,
     dispose: () => {
       disposableGeos.forEach((g) => g.dispose());
