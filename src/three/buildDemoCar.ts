@@ -27,6 +27,11 @@ export interface BuiltCarRig {
   paintMaterial: THREE.MeshPhysicalMaterial;
   /** Interior upholstery material (shared across seats, dashboard, steering wheel) */
   interiorMaterial: THREE.MeshPhysicalMaterial;
+  /** Brake caliper paint material */
+  caliperMaterial: THREE.MeshPhysicalMaterial;
+  /** Wheel rim spoke & barrel materials */
+  wheelAlloyMaterial: THREE.MeshPhysicalMaterial;
+  machinedAlloyMaterial: THREE.MeshPhysicalMaterial;
   /** Rear swan-neck wing group for live spoiler toggle */
   spoilerGroup: THREE.Group;
   /** Swap wheel rim design live without rebuilding geometry */
@@ -93,12 +98,17 @@ export function buildDemoCar(
   textures: ProceduralTexturePack,
   initialFinish: PaintFinish,
   options: {
-    silhouetteStyle?: 'apex-gt' | 'strada-gt' | 'volta-ev';
+    silhouetteStyle?: 'apex-gt' | 'strada-gt' | 'volta-ev' | 'sedan' | 'suv' | 'wagon';
     isSoftwareGl?: boolean;
     fusedFallbackOnly?: boolean;
   } = {}
 ): BuiltCarRig {
   const { silhouetteStyle = 'apex-gt', isSoftwareGl = false, fusedFallbackOnly = false } = options;
+  const isSedan = silhouetteStyle === 'sedan';
+  const isSuv = silhouetteStyle === 'suv';
+  const isWagon = silhouetteStyle === 'wagon';
+  const isTall = isSuv;
+  const yLift = isSuv ? 0.22 : isSedan || isWagon ? 0.08 : 0;
 
   const root = new THREE.Group();
   root.name = 'carverse_vehicle_root';
@@ -413,22 +423,34 @@ export function buildDemoCar(
   root.add(chassisGroup);
 
   // ══════════════════ SCULPTED SIDE BODY FLANKS (Exterior) ══════════════════
-  const bodyZLen = silhouetteStyle === 'strada-gt' ? 1.05 : 1.0;
+  const bodyZLen =
+    silhouetteStyle === 'strada-gt' || isSedan || isWagon ? 1.06 : isSuv ? 1.02 : 1.0;
   const frontZ = 1.38;
   const rearZ = -1.36;
+  const flankBelt = isSuv ? 1.12 : isSedan || isWagon ? 0.9 : 0.79;
+  const rearShoulder = isSuv ? 1.14 : isWagon ? 0.94 : isSedan ? 0.92 : 0.89;
 
   const sideShape = new THREE.Shape();
-  sideShape.moveTo(-2.22 * bodyZLen, 0.24);
-  sideShape.lineTo(-1.82, 0.2);
-  sideShape.absarc(rearZ, 0.365, 0.415, Math.PI + 0.35, -0.35, true);
-  sideShape.lineTo(0.95, 0.18);
-  sideShape.absarc(frontZ, 0.35, 0.4, Math.PI + 0.35, -0.35, true);
-  sideShape.lineTo(2.26, 0.24);
-  sideShape.quadraticCurveTo(2.34, 0.48, 2.1, 0.62);
-  sideShape.bezierCurveTo(1.85, 0.78, 1.48, 0.86, 1.05, 0.78);
-  sideShape.bezierCurveTo(0.45, 0.76, -0.45, 0.79, -0.95, 0.89);
-  sideShape.bezierCurveTo(-1.35, 0.96, -1.78, 0.94, -2.18, 0.82);
-  sideShape.quadraticCurveTo(-2.31, 0.68, -2.22 * bodyZLen, 0.24);
+  sideShape.moveTo(-2.22 * bodyZLen, 0.24 + yLift * 0.4);
+  sideShape.lineTo(-1.82, 0.2 + yLift * 0.4);
+  sideShape.absarc(rearZ, 0.365 + yLift * 0.35, isSuv ? 0.46 : 0.415, Math.PI + 0.35, -0.35, true);
+  sideShape.lineTo(0.95, 0.18 + yLift * 0.4);
+  sideShape.absarc(frontZ, 0.35 + yLift * 0.35, isSuv ? 0.45 : 0.4, Math.PI + 0.35, -0.35, true);
+  sideShape.lineTo(2.26, 0.24 + yLift * 0.4);
+  if (isSuv) {
+    sideShape.lineTo(2.3, 1.06);
+    sideShape.quadraticCurveTo(2.24, 1.14, 1.98, 1.14);
+    sideShape.lineTo(1.02, 1.14);
+    sideShape.lineTo(-1.02, 1.14);
+    sideShape.lineTo(-2.14, 1.14);
+    sideShape.lineTo(-2.24, 0.28);
+  } else {
+    sideShape.quadraticCurveTo(2.34, 0.48 + yLift * 0.5, 2.1, 0.62 + yLift * 0.7);
+    sideShape.bezierCurveTo(1.85, 0.78 + yLift * 0.8, 1.48, 0.86 + yLift * 0.8, 1.05, flankBelt);
+    sideShape.bezierCurveTo(0.45, flankBelt - 0.02, -0.45, flankBelt, -0.95, rearShoulder);
+    sideShape.bezierCurveTo(-1.35, rearShoulder + 0.06, -1.78, rearShoulder + 0.04, -2.18, 0.82 + yLift * 0.6);
+    sideShape.quadraticCurveTo(-2.31, 0.68 + yLift * 0.5, -2.22 * bodyZLen, 0.24 + yLift * 0.4);
+  }
 
   const sideFlankGeo = trackGeo(
     new THREE.ExtrudeGeometry(sideShape, {
@@ -486,37 +508,47 @@ export function buildDemoCar(
 
   // ══════════════════ 2. FRONT GRILLE ══════════════════
   const grilleGroup = new THREE.Group();
-  const grilleGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.2, 0.08));
+  const grilleGeo = trackGeo(
+    new THREE.BoxGeometry(isSedan ? 1.18 : 1.36, isSuv ? 0.42 : isSedan ? 0.32 : 0.2, 0.08)
+  );
   const grilleMesh = registerMesh(new THREE.Mesh(grilleGeo, grilleMat), 'front_grille');
-  grilleMesh.position.set(0, 0.31, 2.28);
+  grilleMesh.position.set(0, isSuv ? 0.78 : isSedan ? 0.46 : 0.31, 2.28);
   grilleGroup.add(grilleMesh);
 
-  const bladeGeo = trackGeo(new THREE.BoxGeometry(1.32, 0.025, 0.1));
+  const bladeGeo = trackGeo(
+    new THREE.BoxGeometry(isSedan ? 0.05 : 1.32, isSedan ? 0.3 : 0.025, 0.1)
+  );
   const grilleBlade = registerMesh(new THREE.Mesh(bladeGeo, darkTrimMat), 'front_grille');
-  grilleBlade.position.set(0, 0.31, 2.29);
+  grilleBlade.position.set(0, isSuv ? 0.78 : isSedan ? 0.46 : 0.31, 2.29);
   grilleGroup.add(grilleBlade);
   registerExplode(grilleGroup, [0, -0.04, 1.48], 'exterior');
 
   // ══════════════════ 3. HEADLIGHTS ══════════════════
   for (const side of [-1, 1]) {
     const hlGroup = new THREE.Group();
-    const housingGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.09, 0.32));
+    const housingGeo = trackGeo(
+      new THREE.BoxGeometry(isSuv ? 0.26 : 0.46, isSuv ? 0.22 : 0.09, 0.32)
+    );
     const housing = registerMesh(new THREE.Mesh(housingGeo, darkTrimMat), 'headlights');
-    housing.position.set(side * 0.68, 0.59, 2.04);
-    housing.rotation.y = side * -0.22;
-    housing.rotation.x = 0.2;
+    housing.position.set(side * 0.68, isSuv ? 0.84 : isSedan ? 0.68 : 0.59, isSuv ? 2.15 : 2.04);
+    housing.rotation.y = side * (isSuv ? -0.04 : -0.22);
+    housing.rotation.x = isSuv ? 0 : 0.2;
     hlGroup.add(housing);
 
     const drlGeo = trackGeo(
-      new THREE.BoxGeometry(silhouetteStyle === 'volta-ev' ? 0.85 : 0.42, 0.028, 0.06)
+      new THREE.BoxGeometry(
+        silhouetteStyle === 'volta-ev' ? 0.85 : isSuv ? 0.22 : 0.42,
+        isSuv ? 0.045 : 0.028,
+        0.06
+      )
     );
     const drl = registerMesh(new THREE.Mesh(drlGeo, headlightMat), 'headlights');
     drl.position.set(
       silhouetteStyle === 'volta-ev' ? side * 0.42 : side * 0.68,
-      0.59,
-      2.18
+      isSuv ? 0.84 : isSedan ? 0.68 : 0.59,
+      isSuv ? 2.3 : 2.18
     );
-    drl.rotation.y = silhouetteStyle === 'volta-ev' ? 0 : side * -0.22;
+    drl.rotation.y = silhouetteStyle === 'volta-ev' || isSuv ? 0 : side * -0.22;
     hlGroup.add(drl);
     registerExplode(hlGroup, [side * 0.28, 0.18, 0.96], 'exterior');
   }
@@ -524,14 +556,22 @@ export function buildDemoCar(
   // ══════════════════ 4. BONNET / HOOD (Hinged Pivot + Explode) ══════════════════
   const bonnetPivot = new THREE.Group();
   bonnetPivot.name = 'bonnet_pivot';
-  bonnetPivot.position.set(0, 0.77, 0.94);
+  bonnetPivot.position.set(0, isSuv ? 1.15 : isSedan || isWagon ? 0.89 : 0.77, 0.94);
 
   const hoodShape = new THREE.Shape();
-  hoodShape.moveTo(0, 0);
-  hoodShape.bezierCurveTo(0.45, -0.02, 0.92, -0.1, 1.24, -0.22);
-  hoodShape.lineTo(1.22, -0.26);
-  hoodShape.bezierCurveTo(0.88, -0.15, 0.45, -0.07, 0, -0.05);
-  hoodShape.closePath();
+  if (isSuv) {
+    hoodShape.moveTo(0, 0);
+    hoodShape.lineTo(1.24, -0.04);
+    hoodShape.lineTo(1.24, -0.09);
+    hoodShape.lineTo(0, -0.05);
+    hoodShape.closePath();
+  } else {
+    hoodShape.moveTo(0, 0);
+    hoodShape.bezierCurveTo(0.45, -0.02, 0.92, -0.1, 1.24, -0.22);
+    hoodShape.lineTo(1.22, -0.26);
+    hoodShape.bezierCurveTo(0.88, -0.15, 0.45, -0.07, 0, -0.05);
+    hoodShape.closePath();
+  }
 
   const hoodGeo = trackGeo(
     new THREE.ExtrudeGeometry(hoodShape, {
@@ -551,23 +591,47 @@ export function buildDemoCar(
 
   const hoodVentGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.025, 0.24));
   const hoodVent = registerMesh(new THREE.Mesh(hoodVentGeo, carbonMat), 'bonnet');
-  hoodVent.position.set(0, -0.09, 0.68);
-  hoodVent.rotation.x = 0.2;
+  hoodVent.position.set(0, isSuv ? 0.01 : -0.09, 0.68);
+  hoodVent.rotation.x = isSuv ? 0.02 : 0.2;
   bonnetPivot.add(hoodVent);
   registerExplode(bonnetPivot, [0, 0.95, 0.46], 'exterior');
 
   // ══════════════════ 5. ROOF & PILLARS ══════════════════
   const roofGroup = new THREE.Group();
   const roofShape = new THREE.Shape();
-  roofShape.moveTo(-1.12, 0.88);
-  roofShape.bezierCurveTo(-0.78, 1.18, -0.35, 1.24, 0.14, 1.21);
-  roofShape.lineTo(0.18, 1.16);
-  roofShape.bezierCurveTo(-0.34, 1.18, -0.76, 1.12, -1.12, 0.82);
-  roofShape.closePath();
+  if (isSuv) {
+    roofShape.moveTo(-2.12, 1.15);
+    roofShape.lineTo(-2.02, 1.84);
+    roofShape.lineTo(0.56, 1.84);
+    roofShape.lineTo(0.68, 1.74);
+    roofShape.lineTo(-1.94, 1.74);
+    roofShape.lineTo(-2.02, 1.15);
+    roofShape.closePath();
+  } else if (isWagon) {
+    roofShape.moveTo(-2.14, 0.95);
+    roofShape.bezierCurveTo(-2.02, 1.36, -1.6, 1.44, -0.8, 1.44);
+    roofShape.lineTo(0.28, 1.38);
+    roofShape.lineTo(0.32, 1.32);
+    roofShape.lineTo(-1.74, 1.36);
+    roofShape.lineTo(-2.06, 0.95);
+    roofShape.closePath();
+  } else if (isSedan) {
+    roofShape.moveTo(-1.58, 0.94);
+    roofShape.bezierCurveTo(-1.12, 1.38, -0.58, 1.44, 0.26, 1.38);
+    roofShape.lineTo(0.3, 1.32);
+    roofShape.bezierCurveTo(-0.56, 1.36, -1.08, 1.3, -1.52, 0.9);
+    roofShape.closePath();
+  } else {
+    roofShape.moveTo(-1.12, 0.88);
+    roofShape.bezierCurveTo(-0.78, 1.18, -0.35, 1.24, 0.14, 1.21);
+    roofShape.lineTo(0.18, 1.16);
+    roofShape.bezierCurveTo(-0.34, 1.18, -0.76, 1.12, -1.12, 0.82);
+    roofShape.closePath();
+  }
 
   const roofGeo = trackGeo(
     new THREE.ExtrudeGeometry(roofShape, {
-      depth: 1.12,
+      depth: isSuv ? 1.48 : isSedan || isWagon ? 1.24 : 1.12,
       bevelEnabled: true,
       bevelThickness: 0.05,
       bevelSize: 0.035,
@@ -580,15 +644,19 @@ export function buildDemoCar(
     'roof',
     { isPaint: silhouetteStyle !== 'apex-gt' }
   );
-  roofMesh.position.set(0.56, 0, 0);
+  roofMesh.position.set(isSuv ? 0.74 : isSedan || isWagon ? 0.62 : 0.56, 0, 0);
   roofGroup.add(roofMesh);
 
   for (const side of [-1, 1]) {
-    const aPillarGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.06, 0.92));
+    const aPillarGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.06, isSuv ? 0.72 : 0.92));
     const aPillar = registerMesh(new THREE.Mesh(aPillarGeo, darkTrimMat), 'roof');
-    aPillar.position.set(side * 0.62, 0.99, 0.56);
-    aPillar.rotation.x = 0.45;
-    aPillar.rotation.z = side * 0.12;
+    aPillar.position.set(
+      side * (isSuv ? 0.72 : 0.62),
+      isSuv ? 1.45 : isSedan || isWagon ? 1.12 : 0.99,
+      isSuv ? 0.72 : 0.56
+    );
+    aPillar.rotation.x = isSuv ? 1.18 : 0.45;
+    aPillar.rotation.z = side * (isSuv ? 0.03 : 0.12);
     roofGroup.add(aPillar);
   }
   registerExplode(roofGroup, [0, 1.38, 0], 'exterior');
@@ -615,26 +683,51 @@ export function buildDemoCar(
 
   // ══════════════════ 6. WINDOWS (Windscreen & Side Glass) ══════════════════
   const windowsGroup = new THREE.Group();
-  const windshieldGeo = trackGeo(new THREE.BoxGeometry(1.22, 0.03, 0.98));
+  const windshieldGeo = trackGeo(
+    new THREE.BoxGeometry(isSuv ? 1.48 : 1.24, 0.03, isSuv ? 0.68 : 0.98)
+  );
   const windshield = registerMesh(new THREE.Mesh(windshieldGeo, glassMaterial), 'windows');
-  windshield.position.set(0, 1.0, 0.58);
-  windshield.rotation.x = 0.47;
+  windshield.position.set(
+    0,
+    isSuv ? 1.46 : isSedan || isWagon ? 1.14 : 1.0,
+    isSuv ? 0.72 : 0.58
+  );
+  windshield.rotation.x = isSuv ? 1.18 : 0.47;
   windshield.renderOrder = 3;
   windowsGroup.add(windshield);
 
   for (const side of [-1, 1]) {
     const sideWinShape = new THREE.Shape();
-    sideWinShape.moveTo(-0.56, 0.8);
-    sideWinShape.lineTo(0.76, 0.78);
-    sideWinShape.quadraticCurveTo(0.32, 1.12, -0.06, 1.14);
-    sideWinShape.quadraticCurveTo(-0.46, 1.1, -0.56, 0.8);
+    if (isSuv) {
+      sideWinShape.moveTo(-1.92, 1.16);
+      sideWinShape.lineTo(0.76, 1.16);
+      sideWinShape.lineTo(0.56, 1.72);
+      sideWinShape.lineTo(-1.92, 1.72);
+      sideWinShape.closePath();
+    } else if (isWagon) {
+      sideWinShape.moveTo(-1.82, 0.92);
+      sideWinShape.lineTo(0.8, 0.9);
+      sideWinShape.lineTo(0.28, 1.32);
+      sideWinShape.lineTo(-1.66, 1.34);
+      sideWinShape.closePath();
+    } else if (isSedan) {
+      sideWinShape.moveTo(-1.32, 0.9);
+      sideWinShape.lineTo(0.8, 0.9);
+      sideWinShape.quadraticCurveTo(0.26, 1.32, -0.35, 1.34);
+      sideWinShape.quadraticCurveTo(-0.98, 1.3, -1.32, 0.9);
+    } else {
+      sideWinShape.moveTo(-0.56, 0.8);
+      sideWinShape.lineTo(0.76, 0.78);
+      sideWinShape.quadraticCurveTo(0.32, 1.12, -0.06, 1.14);
+      sideWinShape.quadraticCurveTo(-0.46, 1.1, -0.56, 0.8);
+    }
     const sideWinGeo = trackGeo(
       new THREE.ExtrudeGeometry(sideWinShape, { depth: 0.025, bevelEnabled: false })
     );
     sideWinGeo.rotateY(-Math.PI / 2);
     const sideWin = registerMesh(new THREE.Mesh(sideWinGeo, glassMaterial), 'windows');
-    sideWin.position.set(side * 0.67, 0.01, 0);
-    sideWin.rotation.z = side * -0.18;
+    sideWin.position.set(side * (isSuv ? 0.76 : isSedan || isWagon ? 0.72 : 0.67), 0.01, 0);
+    sideWin.rotation.z = side * (isSuv ? -0.02 : -0.18);
     sideWin.renderOrder = 3;
     windowsGroup.add(sideWin);
   }
@@ -772,10 +865,10 @@ export function buildDemoCar(
 
   // ══════════════════ 11. WHEELS, TYRES, BRAKES, SUSPENSION, SHOCKS (Separately Exploded!) ══════════════════
   const wheelConfigs = [
-    { id: 'fl', x: -0.88, z: frontZ, outerR: 0.35, innerR: 0.255, width: 0.28, side: -1 },
-    { id: 'fr', x: 0.88, z: frontZ, outerR: 0.35, innerR: 0.255, width: 0.28, side: 1 },
-    { id: 'rl', x: -0.9, z: rearZ, outerR: 0.365, innerR: 0.268, width: 0.32, side: -1 },
-    { id: 'rr', x: 0.9, z: rearZ, outerR: 0.365, innerR: 0.268, width: 0.32, side: 1 },
+    { id: 'fl', x: -0.88, z: frontZ, outerR: isTall ? 0.42 : 0.35, innerR: isTall ? 0.29 : 0.255, width: 0.28, side: -1 },
+    { id: 'fr', x: 0.88, z: frontZ, outerR: isTall ? 0.42 : 0.35, innerR: isTall ? 0.29 : 0.255, width: 0.28, side: 1 },
+    { id: 'rl', x: -0.9, z: rearZ, outerR: isTall ? 0.42 : 0.365, innerR: isTall ? 0.29 : 0.268, width: 0.32, side: -1 },
+    { id: 'rr', x: 0.9, z: rearZ, outerR: isTall ? 0.42 : 0.365, innerR: isTall ? 0.29 : 0.268, width: 0.32, side: 1 },
   ];
 
   const springGeo = trackGeo(createHelicalSpringGeometry(0.042, 0.26, 7, 0.008));
@@ -1166,6 +1259,9 @@ export function buildDemoCar(
     glassMaterial,
     paintMaterial,
     interiorMaterial: alcantaraMat,
+    caliperMaterial: caliperMat,
+    wheelAlloyMaterial: alloyMat,
+    machinedAlloyMaterial: machinedAlloyMat,
     spoilerGroup,
     setWheelStyle: (style: WheelStyleType) => {
       (Object.keys(wheelStyleGroups) as WheelStyleType[]).forEach((key) => {

@@ -5,6 +5,7 @@ import type {
   SavedCarConfiguration,
   VehicleRecord,
 } from '../types/car';
+import { VehicleMedia } from './VehicleMedia';
 
 interface GarageViewProps {
   vehicles: VehicleRecord[];
@@ -90,10 +91,8 @@ export function GarageView({
                 className="flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#0d0f14]"
               >
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-black">
-                  <img
-                    src={v.heroImage}
-                    alt={`${v.brand} ${v.name}`}
-                    referrerPolicy="no-referrer"
+                  <VehicleMedia
+                    vehicle={v}
                     className="h-full w-full object-cover"
                   />
                   <button

@@ -45,7 +45,9 @@ import type {
   SavedCarConfiguration,
   StudioLightingPreset,
   VehicleRecord,
+  WheelFinishType,
   WheelStyleType,
+  WindowTintType,
 } from '../../types/car';
 import { resolveComponentInfo } from '../../utils/componentMapper';
 import { probeWebGLCapabilities } from '../../utils/webgl';
@@ -65,6 +67,8 @@ interface InteractiveCarViewerProps {
   graphicsMode?: GraphicsQualityMode;
   onGraphicsModeChange?: (mode: GraphicsQualityMode) => void;
   initialConfig?: SavedCarConfiguration;
+  initialFinishId?: string;
+  initialCustomHex?: string | null;
   onSaveConfig?: (
     vehicleId: string,
     config: Omit<SavedCarConfiguration, 'savedAt'>
@@ -96,11 +100,33 @@ const WHEEL_STYLES: { id: WheelStyleType; label: string }[] = [
   { id: 'split-5', label: 'Split 5' },
 ];
 
+const WHEEL_FINISH_OPTIONS: { id: WheelFinishType; label: string; hex: string }[] = [
+  { id: 'gunmetal', label: 'Gunmetal', hex: '#4b525e' },
+  { id: 'silver', label: 'Silver', hex: '#cfd6df' },
+  { id: 'gloss-black', label: 'Black', hex: '#14171c' },
+  { id: 'bronze', label: 'Bronze', hex: '#8f6b43' },
+];
+
+const CALIPER_SWATCHES: { name: string; hex: string }[] = [
+  { name: 'Circuit Orange', hex: '#e65a00' },
+  { name: 'Racing Red', hex: '#d91f26' },
+  { name: 'Speed Yellow', hex: '#e6b800' },
+  { name: 'Electric Cyan', hex: '#00c4d4' },
+  { name: 'Acid Green', hex: '#52c41a' },
+  { name: 'Titanium Grey', hex: '#6c7582' },
+];
+
+const WINDOW_TINT_OPTIONS: { id: WindowTintType; label: string }[] = [
+  { id: 'clear', label: 'Clear' },
+  { id: 'smoked', label: 'Smoked' },
+  { id: 'limo', label: 'Dark' },
+];
+
 const INTERIOR_OPTIONS: { id: InteriorColorType; label: string; hex: string }[] = [
   { id: 'obsidian', label: 'Obsidian', hex: '#1a1c22' },
-  { id: 'cognac', label: 'Cognac', hex: '#6e3f22' },
-  { id: 'slate', label: 'Slate', hex: '#38414e' },
-  { id: 'crimson', label: 'Crimson', hex: '#5c1a22' },
+  { id: 'cognac', label: 'Cognac', hex: '#7a4424' },
+  { id: 'slate', label: 'Slate', hex: '#434f61' },
+  { id: 'crimson', label: 'Crimson', hex: '#741e29' },
 ];
 
 const GRAPHICS_MODES: { id: GraphicsQualityMode; label: string }[] = [
@@ -151,12 +177,16 @@ export function InteractiveCarViewer({
   graphicsMode: controlledGraphicsMode,
   onGraphicsModeChange,
   initialConfig,
+  initialFinishId,
+  initialCustomHex = null,
   onSaveConfig,
   isFavorite = false,
   onToggleFavorite,
 }: InteractiveCarViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastVehicleIdRef = useRef<string>(vehicle.id);
+  const toastTimerRef = useRef<number | null>(null);
 
   const webglProbe = useMemo(() => probeWebGLCapabilities(), []);
   const [localGraphicsMode, setLocalGraphicsMode] = useState<GraphicsQualityMode>('auto');
@@ -186,18 +216,34 @@ export function InteractiveCarViewer({
   }, []);
 
   const [selectedFinish, setSelectedFinish] = useState<PaintFinish>(() => {
-    const targetId = initialConfig?.finishId ?? vehicle.defaultFinishId;
+    const targetId = initialFinishId ?? initialConfig?.finishId ?? vehicle.defaultFinishId;
     return (
       vehicle.availableFinishes.find((f) => f.id === targetId) ??
       vehicle.availableFinishes[0]
     );
   });
 
+  const [customPaintHex, setCustomPaintHex] = useState<string | null>(
+    initialCustomHex ?? initialConfig?.customPaintHex ?? null
+  );
+  const [hexDraft, setHexDraft] = useState<string>(
+    (initialCustomHex ?? initialConfig?.customPaintHex ?? selectedFinish.hex).toUpperCase()
+  );
+
   const [paintFinishType, setPaintFinishType] = useState<PaintFinishType>(
     initialConfig?.paintFinishType ?? 'metallic'
   );
   const [wheelStyle, setWheelStyle] = useState<WheelStyleType>(
     initialConfig?.wheelStyle ?? 'y-spoke'
+  );
+  const [wheelFinish, setWheelFinish] = useState<WheelFinishType>(
+    initialConfig?.wheelFinish ?? 'gunmetal'
+  );
+  const [caliperColor, setCaliperColor] = useState<string>(
+    initialConfig?.caliperColor ?? '#e65a00'
+  );
+  const [windowTint, setWindowTint] = useState<WindowTintType>(
+    initialConfig?.windowTint ?? 'smoked'
   );
   const [interiorColor, setInteriorColor] = useState<InteriorColorType>(
     initialConfig?.interiorColor ?? 'obsidian'
@@ -206,7 +252,20 @@ export function InteractiveCarViewer({
     initialConfig?.spoilerVisible ?? true
   );
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<'configurator' | 'studio'>('configurator');
+
+  const showToast = useCallback((message: string) => {
+    setStatusToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setStatusToast(null), 1900);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const [lightingPreset, setLightingPreset] = useState<StudioLightingPreset>(
     initialConfig?.lightingPreset ?? 'dark-cinematic'
@@ -253,15 +312,25 @@ export function InteractiveCarViewer({
     error: null,
   });
 
-  // Reset state cleanly if vehicle prop switches (restoring saved config if available)
+  // Reset state cleanly ONLY when switching to a different vehicle (never on Save Build!)
   useEffect(() => {
-    const targetId = initialConfig?.finishId ?? vehicle.defaultFinishId;
+    if (lastVehicleIdRef.current === vehicle.id) return;
+    lastVehicleIdRef.current = vehicle.id;
+
+    const targetId = initialFinishId ?? initialConfig?.finishId ?? vehicle.defaultFinishId;
     const nextFinish =
       vehicle.availableFinishes.find((f) => f.id === targetId) ??
       vehicle.availableFinishes[0];
+    const nextCustomHex = initialCustomHex ?? initialConfig?.customPaintHex ?? null;
+
     setSelectedFinish(nextFinish);
+    setCustomPaintHex(nextCustomHex);
+    setHexDraft((nextCustomHex ?? nextFinish.hex).toUpperCase());
     setPaintFinishType(initialConfig?.paintFinishType ?? 'metallic');
     setWheelStyle(initialConfig?.wheelStyle ?? 'y-spoke');
+    setWheelFinish(initialConfig?.wheelFinish ?? 'gunmetal');
+    setCaliperColor(initialConfig?.caliperColor ?? '#e65a00');
+    setWindowTint(initialConfig?.windowTint ?? 'smoked');
     setInteriorColor(initialConfig?.interiorColor ?? 'obsidian');
     setSpoilerVisible(initialConfig?.spoilerVisible ?? true);
     setLightingPreset(initialConfig?.lightingPreset ?? 'dark-cinematic');
@@ -277,7 +346,7 @@ export function InteractiveCarViewer({
       target: CAMERA_PRESETS.studio.target,
       nonce: prev.nonce + 1,
     }));
-  }, [vehicle, initialConfig]);
+  }, [vehicle, initialConfig, initialFinishId, initialCustomHex]);
 
   useEffect(() => {
     return () => {
@@ -285,13 +354,24 @@ export function InteractiveCarViewer({
     };
   }, [customGlbUrl]);
 
-  // Keyboard shortcuts: H toggles bottom dock, Escape closes active drawer/panel
+  // Keyboard shortcuts: C opens Paint & Style, R resets camera, H toggles dock, Esc closes panels
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
         return;
       if (e.key === 'h' || e.key === 'H') {
         setDockCollapsed((prev) => !prev);
+      } else if (e.key === 'c' || e.key === 'C') {
+        setStudioTab('configurator');
+        setShowStudioPanel((prev) => !prev);
+        setShowExplodeControls(false);
+      } else if (e.key === 'r' || e.key === 'R') {
+        setActiveView('studio');
+        setCameraRequest((prev) => ({
+          position: CAMERA_PRESETS.studio.position,
+          target: CAMERA_PRESETS.studio.target,
+          nonce: prev.nonce + 1,
+        }));
       } else if (e.key === 'Escape') {
         if (selectedId) setSelectedId(null);
         else if (showStudioPanel) setShowStudioPanel(false);
@@ -351,13 +431,39 @@ export function InteractiveCarViewer({
     }
   }, []);
 
+  const activePaintHex = customPaintHex ?? selectedFinish.hex;
+  const activePaintName = customPaintHex ? 'Custom Paint' : selectedFinish.name;
+
+  const applyPresetSwatch = useCallback(
+    (swatch: PaintFinish) => {
+      setSelectedFinish(swatch);
+      setCustomPaintHex(null);
+      setHexDraft(swatch.hex.toUpperCase());
+      showToast(`Paint: ${swatch.name}`);
+    },
+    [showToast]
+  );
+
+  const applyCustomHex = useCallback((hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    setHexDraft(normalized.toUpperCase());
+    if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+      setCustomPaintHex(normalized.toLowerCase());
+    }
+  }, []);
+
   const resetConfiguration = useCallback(() => {
     const defaultFinish =
       vehicle.availableFinishes.find((f) => f.id === vehicle.defaultFinishId) ??
       vehicle.availableFinishes[0];
     setSelectedFinish(defaultFinish);
+    setCustomPaintHex(null);
+    setHexDraft(defaultFinish.hex.toUpperCase());
     setPaintFinishType('metallic');
     setWheelStyle('y-spoke');
+    setWheelFinish('gunmetal');
+    setCaliperColor('#e65a00');
+    setWindowTint('smoked');
     setInteriorColor('obsidian');
     setSpoilerVisible(true);
     setLightingPreset('dark-cinematic');
@@ -373,29 +479,40 @@ export function InteractiveCarViewer({
       target: CAMERA_PRESETS.studio.target,
       nonce: prev.nonce + 1,
     }));
-  }, [vehicle]);
+    showToast('Configuration reset');
+  }, [vehicle, showToast]);
 
   const handleSaveCurrentConfig = useCallback(() => {
     if (!onSaveConfig) return;
     onSaveConfig(vehicle.id, {
       finishId: selectedFinish.id,
+      customPaintHex: customPaintHex ?? undefined,
       paintFinishType,
       wheelStyle,
+      wheelFinish,
+      caliperColor,
+      windowTint,
       interiorColor,
       spoilerVisible,
       lightingPreset,
     });
     setConfigSavedNotice(true);
+    showToast('Build saved to My Garage');
     window.setTimeout(() => setConfigSavedNotice(false), 2200);
   }, [
     onSaveConfig,
     vehicle.id,
     selectedFinish.id,
+    customPaintHex,
     paintFinishType,
     wheelStyle,
+    wheelFinish,
+    caliperColor,
+    windowTint,
     interiorColor,
     spoilerVisible,
     lightingPreset,
+    showToast,
   ]);
 
   const handleSelectComponent = useCallback(
@@ -475,11 +592,12 @@ export function InteractiveCarViewer({
 
   const isFallbackView = force2DFallback || contextLost;
   const explodeSupported = modelStatus.supportsExplodedView && !isFallbackView;
-  const customizationSupported =
+  // Paint works on ALL 7 showroom silhouettes AND any uploaded GLB exposing named paint meshes
+  const paintSupported =
     !isFallbackView &&
-    !customGlbUrl &&
-    Boolean(vehicle.model3d.supportsCustomization) &&
-    modelStatus.mode === 'procedural-multi-mesh';
+    (!customGlbUrl || (modelStatus.glbPaintMeshCount ?? 0) > 0);
+  // Trim/wheel/caliper/tint/spoiler work on all procedural showroom silhouettes
+  const trimCustomizationSupported = !isFallbackView && !customGlbUrl;
 
   return (
     <div
@@ -535,6 +653,22 @@ export function InteractiveCarViewer({
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
+              <div
+                style={{
+                  background: `radial-gradient(circle at 80% 25%, ${activePaintHex}44, transparent 58%)`,
+                }}
+                className="pointer-events-none absolute inset-0"
+              />
+              <div className="absolute right-4 top-4 flex items-center gap-2 rounded-lg border border-white/15 bg-black/75 px-3 py-1.5 backdrop-blur-md">
+                <span
+                  style={{ backgroundColor: activePaintHex }}
+                  className="h-3.5 w-3.5 rounded-full border border-white/40"
+                />
+                <span className="text-xs font-medium text-white">{activePaintName}</span>
+                <span className="font-mono-tech text-[10px] text-white/55">
+                  {paintFinishType}
+                </span>
+              </div>
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
               <div className="absolute bottom-4 left-4 right-4 flex flex-wrap gap-2">
                 {[
@@ -595,8 +729,12 @@ export function InteractiveCarViewer({
               <CarScene
                 vehicle={vehicle}
                 finish={selectedFinish}
+                customPaintHex={customPaintHex}
                 paintFinishType={paintFinishType}
                 wheelStyle={wheelStyle}
+                wheelFinish={wheelFinish}
+                caliperColor={caliperColor}
+                windowTint={windowTint}
                 interiorColor={interiorColor}
                 spoilerVisible={spoilerVisible}
                 lightingPreset={lightingPreset}
@@ -727,17 +865,21 @@ export function InteractiveCarViewer({
               <button
                 type="button"
                 onClick={() => {
+                  setStudioTab('configurator');
                   setShowStudioPanel((p) => !p);
                   setShowExplodeControls(false);
                 }}
-                className={`flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                className={`flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-medium whitespace-nowrap backdrop-blur-md transition-colors ${
                   showStudioPanel
                     ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
-                    : 'border-white/14 bg-[#0d0f14]/94 text-white/88 hover:border-white/30'
+                    : 'border-white/14 bg-[#0d0f14]/82 text-white/90 hover:border-white/30'
                 }`}
               >
-                <Sliders className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Configure</span>
+                <span
+                  style={{ backgroundColor: activePaintHex }}
+                  className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                />
+                <span className="hidden sm:inline">Paint &amp; Style</span>
               </button>
 
               <button
@@ -895,7 +1037,7 @@ export function InteractiveCarViewer({
 
       {/* ═══════════════ 3D CONFIGURATOR & STUDIO POPOVER ═══════════════ */}
       {showStudioPanel && !isFallbackView && (
-        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[76vh] w-[min(324px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0d0f14]/97 p-4 shadow-2xl sm:right-5 sm:top-20">
+        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[76vh] w-[min(340px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0b0d12]/88 p-4 shadow-2xl backdrop-blur-xl sm:right-5 sm:top-20">
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2">
               {studioTab === 'configurator' ? (
@@ -904,7 +1046,7 @@ export function InteractiveCarViewer({
                 <Sun className="h-4 w-4 text-[#00F0FF]" />
               )}
               <h3 className="font-display text-sm font-semibold text-white">
-                {studioTab === 'configurator' ? '3D Configurator' : 'Studio & Quality'}
+                {studioTab === 'configurator' ? 'Color & Style Studio' : 'Studio & Quality'}
               </h3>
             </div>
             <button
@@ -916,7 +1058,7 @@ export function InteractiveCarViewer({
             </button>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-white/[0.05] p-1">
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-white/[0.06] p-1">
             <button
               type="button"
               onClick={() => setStudioTab('configurator')}
@@ -926,7 +1068,7 @@ export function InteractiveCarViewer({
                   : 'text-white/60 hover:text-white'
               }`}
             >
-              Configurator
+              Paint &amp; Style
             </button>
             <button
               type="button"
@@ -937,23 +1079,96 @@ export function InteractiveCarViewer({
                   : 'text-white/60 hover:text-white'
               }`}
             >
-              Studio & GPU
+              Studio &amp; GPU
             </button>
           </div>
 
           {studioTab === 'configurator' ? (
             <div className="mt-4 space-y-4">
-              {!customizationSupported && (
-                <div className="rounded-lg border border-[#FF9D42]/30 bg-[#1a130c] p-2.5 text-[11px] leading-relaxed text-[#ffd7b0]">
-                  {customGlbUrl
-                    ? 'Custom imported GLB models do not expose standardized paint, wheel, or trim groups. Controls are disabled so no changes are faked.'
-                    : 'This fallback vehicle model is single-mesh. Wheel swaps, interior trim, and spoiler toggles require GT-R8 Apex or Volta E-RS.'}
+              {!paintSupported && (
+                <div className="rounded-lg border border-[#FF9D42]/30 bg-[#1a130c]/90 p-2.5 text-[11px] leading-relaxed text-[#ffd7b0]">
+                  This uploaded GLB did not expose named body/paint meshes (such as body, hood, or door), so automatic repainting is disabled.
                 </div>
               )}
 
+              {paintSupported && customGlbUrl && (
+                <div className="rounded-lg border border-[#00F0FF]/30 bg-[#08161b]/90 p-2.5 text-[11px] leading-relaxed text-[#b8f7ff]">
+                  Matched {modelStatus.glbPaintMeshCount} paintable material(s) in your uploaded GLB. Trim, wheels, and spoiler toggles apply to built-in showroom cars only.
+                </div>
+              )}
+
+              {/* Body Colour Presets + Live Custom Color Wheel & Hex Input */}
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="font-medium text-white/60">Body Paint Colour</span>
+                  <span className="text-[11px] font-medium text-white">{activePaintName}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {vehicle.availableFinishes.map((swatch) => {
+                    const active = !customPaintHex && selectedFinish.id === swatch.id;
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        disabled={!paintSupported}
+                        onClick={() => applyPresetSwatch(swatch)}
+                        title={`${swatch.name} (${swatch.hex})`}
+                        style={{ backgroundColor: swatch.hex }}
+                        className={`h-7 w-7 rounded-full border transition-transform ${
+                          active
+                            ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/50'
+                            : 'border-white/30 hover:scale-105'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Live Custom Color Picker + Hex Code Field */}
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.04] p-2">
+                  <label className="relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-white/25">
+                    <input
+                      type="color"
+                      value={/^#[0-9a-fA-F]{6}$/.test(activePaintHex) ? activePaintHex : '#00b8d4'}
+                      disabled={!paintSupported}
+                      onChange={(e) => applyCustomHex(e.target.value)}
+                      aria-label="Pick custom body paint colour"
+                      className="h-12 w-12 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] text-white/45">Custom Hex Colour</div>
+                    <input
+                      type="text"
+                      value={hexDraft}
+                      disabled={!paintSupported}
+                      maxLength={7}
+                      onChange={(e) => applyCustomHex(e.target.value)}
+                      onBlur={() => {
+                        if (!/^#[0-9a-fA-F]{6}$/.test(hexDraft)) {
+                          setHexDraft(activePaintHex.toUpperCase());
+                        }
+                      }}
+                      placeholder="#00B8D4"
+                      aria-label="Custom body paint hex code"
+                      className="font-mono-tech w-full bg-transparent text-xs font-medium text-white outline-none disabled:opacity-40"
+                    />
+                  </div>
+                  {customPaintHex && (
+                    <button
+                      type="button"
+                      onClick={() => applyPresetSwatch(selectedFinish)}
+                      className="rounded px-2 py-1 text-[10px] font-medium text-white/60 hover:bg-white/10 hover:text-white"
+                    >
+                      Preset
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {/* Paint Surface Finish */}
               <div>
-                <div className="mb-1.5 text-xs font-medium text-white/55">
+                <div className="mb-1.5 text-xs font-medium text-white/60">
                   Paint Surface Finish
                 </div>
                 <div className="grid grid-cols-4 gap-1">
@@ -961,8 +1176,11 @@ export function InteractiveCarViewer({
                     <button
                       key={ft.id}
                       type="button"
-                      disabled={!customizationSupported}
-                      onClick={() => setPaintFinishType(ft.id)}
+                      disabled={!paintSupported}
+                      onClick={() => {
+                        setPaintFinishType(ft.id);
+                        showToast(`Finish: ${ft.label}`);
+                      }}
                       className={`min-h-[34px] rounded-md border px-1.5 text-[11px] font-medium transition-colors ${
                         paintFinishType === ft.id
                           ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
@@ -975,80 +1193,148 @@ export function InteractiveCarViewer({
                 </div>
               </div>
 
-              {/* Paint Colour */}
+              {/* Brake Caliper Colour */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-medium text-white/55">Body Colour</span>
-                  <span className="text-[11px] text-white/75">{selectedFinish.name}</span>
+                  <span className="font-medium text-white/60">Brake Calipers</span>
+                  <span className="font-mono-tech text-[10px] text-white/45">
+                    {caliperColor.toUpperCase()}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {vehicle.availableFinishes.map((swatch) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  {CALIPER_SWATCHES.map((c) => (
                     <button
-                      key={swatch.id}
+                      key={c.hex}
                       type="button"
-                      disabled={!customizationSupported}
-                      onClick={() => setSelectedFinish(swatch)}
-                      title={swatch.name}
-                      style={{ backgroundColor: swatch.hex }}
-                      className={`h-7 w-7 rounded-full border transition-transform ${
-                        selectedFinish.id === swatch.id
-                          ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/45'
+                      disabled={!trimCustomizationSupported}
+                      onClick={() => setCaliperColor(c.hex)}
+                      title={c.name}
+                      style={{ backgroundColor: c.hex }}
+                      className={`h-6 w-6 rounded-full border transition-transform ${
+                        caliperColor.toLowerCase() === c.hex.toLowerCase()
+                          ? 'scale-110 border-white ring-2 ring-[#00F0FF]/55'
                           : 'border-white/25 hover:scale-105'
                       } disabled:cursor-not-allowed disabled:opacity-40`}
                     />
                   ))}
+                  <label
+                    title="Custom caliper colour"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-white/35 text-[10px] text-white/70"
+                  >
+                    <input
+                      type="color"
+                      value={caliperColor}
+                      disabled={!trimCustomizationSupported}
+                      onChange={(e) => setCaliperColor(e.target.value)}
+                      className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
                 </div>
               </div>
 
-              {/* Wheel Style */}
-              <div>
-                <div className="mb-1.5 text-xs font-medium text-white/55">
-                  Wheel & Rim Design
+              {/* Wheel Style & Rim Finish */}
+              <div className="space-y-2.5">
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-white/60">
+                    Wheel Design
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {WHEEL_STYLES.map((ws) => (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        disabled={!trimCustomizationSupported}
+                        onClick={() => setWheelStyle(ws.id)}
+                        className={`min-h-[34px] rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                          wheelStyle === ws.id
+                            ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                            : 'border-white/12 text-white/70 hover:border-white/30'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        {ws.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {WHEEL_STYLES.map((ws) => (
-                    <button
-                      key={ws.id}
-                      type="button"
-                      disabled={!customizationSupported}
-                      onClick={() => setWheelStyle(ws.id)}
-                      className={`min-h-[34px] rounded-md border px-2 text-[11px] font-medium transition-colors ${
-                        wheelStyle === ws.id
-                          ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
-                          : 'border-white/12 text-white/70 hover:border-white/30'
-                      } disabled:cursor-not-allowed disabled:opacity-40`}
-                    >
-                      {ws.label}
-                    </button>
-                  ))}
+
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-white/60">
+                    Rim Finish
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {WHEEL_FINISH_OPTIONS.map((wf) => (
+                      <button
+                        key={wf.id}
+                        type="button"
+                        disabled={!trimCustomizationSupported}
+                        onClick={() => setWheelFinish(wf.id)}
+                        className={`flex flex-col items-center gap-1 rounded-lg border py-1.5 text-[10px] font-medium transition-colors ${
+                          wheelFinish === wf.id
+                            ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-white'
+                            : 'border-white/12 text-white/65 hover:border-white/30'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        <span
+                          style={{ backgroundColor: wf.hex }}
+                          className="h-3.5 w-3.5 rounded-full border border-white/30"
+                        />
+                        <span>{wf.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* Interior Trim Colour */}
-              <div>
-                <div className="mb-1.5 text-xs font-medium text-white/55">
-                  Interior Upholstery
+              {/* Window Tint & Interior Trim */}
+              <div className="grid grid-cols-1 gap-3">
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-white/60">
+                    Window Tint
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {WINDOW_TINT_OPTIONS.map((wt) => (
+                      <button
+                        key={wt.id}
+                        type="button"
+                        disabled={!trimCustomizationSupported}
+                        onClick={() => setWindowTint(wt.id)}
+                        className={`min-h-[32px] rounded-md border text-[11px] font-medium transition-colors ${
+                          windowTint === wt.id
+                            ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                            : 'border-white/12 text-white/70 hover:border-white/30'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        {wt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {INTERIOR_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={!customizationSupported}
-                      onClick={() => setInteriorColor(opt.id)}
-                      className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-[10px] font-medium transition-colors ${
-                        interiorColor === opt.id
-                          ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-white'
-                          : 'border-white/12 text-white/65 hover:border-white/30'
-                      } disabled:cursor-not-allowed disabled:opacity-40`}
-                    >
-                      <span
-                        style={{ backgroundColor: opt.hex }}
-                        className="h-4 w-4 rounded-full border border-white/25"
-                      />
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
+
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-white/60">
+                    Interior Upholstery
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {INTERIOR_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!trimCustomizationSupported}
+                        onClick={() => setInteriorColor(opt.id)}
+                        className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-[10px] font-medium transition-colors ${
+                          interiorColor === opt.id
+                            ? 'border-[#00F0FF] bg-[#00F0FF]/12 text-white'
+                            : 'border-white/12 text-white/65 hover:border-white/30'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        <span
+                          style={{ backgroundColor: opt.hex }}
+                          className="h-4 w-4 rounded-full border border-white/25"
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1062,7 +1348,7 @@ export function InteractiveCarViewer({
                 </div>
                 <button
                   type="button"
-                  disabled={!customizationSupported}
+                  disabled={!trimCustomizationSupported}
                   onClick={() => setSpoilerVisible((p) => !p)}
                   className={`min-h-[30px] rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
                     spoilerVisible
@@ -1078,7 +1364,7 @@ export function InteractiveCarViewer({
                 {onSaveConfig && (
                   <button
                     type="button"
-                    disabled={!customizationSupported}
+                    disabled={!paintSupported}
                     onClick={handleSaveCurrentConfig}
                     className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00F0FF] px-3 text-xs font-semibold text-[#070709] transition-colors hover:bg-[#5ef6ff] disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -1249,18 +1535,29 @@ export function InteractiveCarViewer({
         </div>
       )}
 
+      {/* Subtle Live Toast Feedback (color changes / saved build) */}
+      {statusToast && (
+        <div className="animate-fade-fast pointer-events-none fixed left-1/2 top-20 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#00F0FF]/40 bg-[#0b0e14]/90 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md">
+          <span
+            style={{ backgroundColor: activePaintHex }}
+            className="h-2.5 w-2.5 rounded-full border border-white/40"
+          />
+          <span>{statusToast}</span>
+        </div>
+      )}
+
       {/* Hotspot Fallback Banner */}
       {modelStatus.mode.includes('fallback') && !isFallbackView && (
-        <div className="pointer-events-none fixed left-3 top-16 z-20 max-w-xs rounded-lg border border-[#FF9D42]/30 bg-[#18120c]/92 px-3.5 py-2 text-xs leading-relaxed text-[#ffd7b0] sm:left-5 sm:top-20">
-          Single-mesh model detected. Showing calibrated{' '}
-          <strong className="font-semibold text-white">hotspot fallback anchors</strong>{' '}
-          instead of mesh raycasting or exploded view.
+        <div className="pointer-events-none fixed left-3 top-16 z-20 max-w-xs rounded-lg border border-[#FF9D42]/30 bg-[#18120c]/88 px-3.5 py-2 text-xs leading-relaxed text-[#ffd7b0] backdrop-blur-md sm:left-5 sm:top-20">
+          Showing calibrated{' '}
+          <strong className="font-semibold text-white">hotspot anchors</strong> for
+          inspection. Paint &amp; finish controls remain live.
         </div>
       )}
 
       {/* Error Toast */}
       {modelStatus.error && (
-        <div className="fixed left-1/2 top-20 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-[#FF6B00]/40 bg-[#1c100a]/95 px-4 py-2 text-xs text-[#ffd2b5]">
+        <div className="fixed left-1/2 top-20 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-[#FF6B00]/40 bg-[#1c100a]/95 px-4 py-2 text-xs text-[#ffd2b5] backdrop-blur-md">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF6B00]" />
           <span>{modelStatus.error}</span>
           <button
@@ -1435,7 +1732,7 @@ export function InteractiveCarViewer({
             )}
           </button>
 
-          <div className="flex w-full flex-col gap-2.5 rounded-xl border border-white/14 bg-[#0d0f14]/95 px-3 py-2.5 shadow-2xl md:flex-row md:items-center md:justify-between md:gap-3 md:px-4">
+          <div className="flex w-full flex-col gap-2.5 rounded-xl border border-white/14 bg-[#0b0d12]/84 px-3 py-2.5 shadow-2xl backdrop-blur-xl md:flex-row md:items-center md:justify-between md:gap-3 md:px-4">
             {/* Scrollable touch-friendly Camera View Presets */}
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5 md:pb-0">
               {(Object.keys(CAMERA_PRESETS) as CameraViewPreset[]).map((key) => (
@@ -1456,7 +1753,7 @@ export function InteractiveCarViewer({
                 type="button"
                 onClick={() => applyCameraPreset('studio')}
                 aria-label="Reset camera"
-                title="Reset camera"
+                title="Reset camera (R)"
                 className="ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/12 text-white/65 transition-colors hover:border-white/30 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -1465,30 +1762,67 @@ export function InteractiveCarViewer({
 
             <div className="hidden h-5 w-px bg-white/12 md:block" />
 
-            {/* Paint Finish Swatches + GLB Import Row */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
+            {/* Live Paint Swatches + Custom Color Picker + GLB Import Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
                 {vehicle.availableFinishes.map((swatch) => {
-                  const active = selectedFinish.id === swatch.id;
+                  const active = !customPaintHex && selectedFinish.id === swatch.id;
                   return (
                     <button
                       key={swatch.id}
                       type="button"
-                      title={swatch.name}
+                      disabled={!paintSupported}
+                      title={`${swatch.name} (${swatch.hex})`}
                       aria-label={`Paint colour ${swatch.name}`}
-                      onClick={() => setSelectedFinish(swatch)}
+                      onClick={() => applyPresetSwatch(swatch)}
                       style={{ backgroundColor: swatch.hex }}
                       className={`h-7 w-7 shrink-0 rounded-full border transition-transform sm:h-6 sm:w-6 ${
                         active
-                          ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/45'
-                          : 'border-white/25 hover:scale-105'
-                      }`}
+                          ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/50'
+                          : 'border-white/30 hover:scale-105'
+                      } disabled:cursor-not-allowed disabled:opacity-35`}
                     />
                   );
                 })}
+                {/* Instant Custom Color Wheel Button */}
+                <label
+                  title="Pick any custom paint colour"
+                  className={`relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border transition-transform hover:scale-105 sm:h-6 sm:w-6 ${
+                    customPaintHex
+                      ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/50'
+                      : 'border-white/35'
+                  }`}
+                  style={{
+                    background:
+                      customPaintHex ??
+                      'conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30)',
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(activePaintHex) ? activePaintHex : '#00b8d4'}
+                    disabled={!paintSupported}
+                    onChange={(e) => applyCustomHex(e.target.value)}
+                    aria-label="Custom body paint colour picker"
+                    className="h-10 w-10 cursor-pointer opacity-0"
+                  />
+                </label>
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudioTab('configurator');
+                    setShowStudioPanel(true);
+                    setShowExplodeControls(false);
+                  }}
+                  title="Open Color & Style Studio (C)"
+                  className="hidden min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-white/90 whitespace-nowrap transition-colors hover:border-[#00F0FF]/60 hover:text-[#00F0FF] sm:flex"
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  <span className="font-mono-tech text-[11px]">{activePaintHex.toUpperCase()}</span>
+                </button>
                 {customGlbUrl && (
                   <button
                     type="button"

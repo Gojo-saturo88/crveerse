@@ -15,6 +15,7 @@ import type {
   ShowroomSortOption,
   VehicleRecord,
 } from '../types/car';
+import { VehicleMedia } from './VehicleMedia';
 
 const BODY_STYLES: ShowroomBodyStyle[] = [
   'Coupe',
@@ -56,7 +57,7 @@ const SORT_OPTIONS: { value: ShowroomSortOption; label: string }[] = [
 interface ShowroomSectionProps {
   vehicles: VehicleRecord[];
   onOpenDetail: (vehicle: VehicleRecord) => void;
-  onExplore3D: (vehicle: VehicleRecord) => void;
+  onExplore3D: (vehicle: VehicleRecord, finishId?: string, customHex?: string | null) => void;
   onOpenCompare: () => void;
   isFavorite?: (id: string) => boolean;
   onToggleFavorite?: (id: string) => void;
@@ -75,10 +76,16 @@ export function ShowroomSection({
   const [selectedBodyStyles, setSelectedBodyStyles] = useState<ShowroomBodyStyle[]>([]);
   const [selectedPowertrains, setSelectedPowertrains] = useState<ShowroomPowertrain[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<ShowroomCategory[]>([]);
+  const [selectedBrand, setSelectedBrand] = useState<string>('All');
   const [sortBy, setSortBy] = useState<ShowroomSortOption>('highest-hp');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const brandOptions = useMemo(
+    () => Array.from(new Set(vehicles.map((v) => v.brand))).sort((a, b) => a.localeCompare(b)),
+    [vehicles]
+  );
 
   const toggleItem = <T extends string>(
     list: T[],
@@ -90,6 +97,7 @@ export function ShowroomSection({
 
   const clearAllFilters = () => {
     setQuery('');
+    setSelectedBrand('All');
     setSelectedBodyStyles([]);
     setSelectedPowertrains([]);
     setSelectedCategories([]);
@@ -99,6 +107,7 @@ export function ShowroomSection({
     selectedBodyStyles.length +
     selectedPowertrains.length +
     selectedCategories.length +
+    (selectedBrand !== 'All' ? 1 : 0) +
     (query.trim() ? 1 : 0);
 
   // Dynamic instant suggestions derived directly from real vehicle data
@@ -156,6 +165,10 @@ export function ShowroomSection({
         if (!haystack.includes(q)) return false;
       }
 
+      if (selectedBrand !== 'All' && v.brand !== selectedBrand) {
+        return false;
+      }
+
       if (
         selectedBodyStyles.length > 0 &&
         !selectedBodyStyles.includes(v.bodyStyleTag)
@@ -202,6 +215,7 @@ export function ShowroomSection({
   }, [
     vehicles,
     query,
+    selectedBrand,
     selectedBodyStyles,
     selectedPowertrains,
     selectedCategories,
@@ -355,6 +369,38 @@ export function ShowroomSection({
         </div>
       </div>
 
+      {/* Quick Brand Discovery Strip */}
+      <div className="mt-4 flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => setSelectedBrand('All')}
+          className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+            selectedBrand === 'All'
+              ? 'bg-white text-[#070709]'
+              : 'border border-white/12 bg-[#0d0f14] text-white/65 hover:border-white/30 hover:text-white'
+          }`}
+        >
+          All Brands ({vehicles.length})
+        </button>
+        {brandOptions.map((brand) => {
+          const active = selectedBrand === brand;
+          return (
+            <button
+              key={brand}
+              type="button"
+              onClick={() => setSelectedBrand(active ? 'All' : brand)}
+              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                active
+                  ? 'border border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                  : 'border border-white/12 bg-[#0d0f14] text-white/65 hover:border-white/30 hover:text-white'
+              }`}
+            >
+              {brand}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Expandable Responsive Filter Drawer / Panel */}
       {filtersOpen && (
         <div className="animate-fade-fast mt-4 rounded-xl border border-white/12 bg-[#0c0e13] p-5 sm:p-6">
@@ -453,6 +499,17 @@ export function ShowroomSection({
             {vehicles.length === 1 ? 'vehicle' : 'vehicles'}
           </span>
 
+          {selectedBrand !== 'All' && (
+            <button
+              type="button"
+              onClick={() => setSelectedBrand('All')}
+              className="inline-flex items-center gap-1 border-b border-[#00F0FF]/50 pb-0.5 text-[#00F0FF] hover:border-[#00F0FF]"
+            >
+              <span>{selectedBrand}</span>
+              <X className="h-3 w-3" />
+            </button>
+          )}
+
           {selectedBodyStyles.map((s) => (
             <button
               key={`bs-${s}`}
@@ -538,10 +595,8 @@ export function ShowroomSection({
                   onClick={() => onOpenDetail(car)}
                   className="h-full w-full text-left"
                 >
-                  <img
-                    src={car.heroImage}
-                    alt={`${car.brand} ${car.name}`}
-                    referrerPolicy="no-referrer"
+                  <VehicleMedia
+                    vehicle={car}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 </button>
@@ -554,10 +609,10 @@ export function ShowroomSection({
                         ? `Remove ${car.name} from garage`
                         : `Save ${car.name} to garage`
                     }
-                    className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                    className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors ${
                       isFavorite?.(car.id)
-                        ? 'border-[#00F0FF]/60 bg-[#061318]/90 text-[#00F0FF]'
-                        : 'border-white/20 bg-black/70 text-white/80 hover:border-white/40'
+                        ? 'border-[#00F0FF]/60 bg-[#061318]/80 text-[#00F0FF]'
+                        : 'border-white/20 bg-black/55 text-white/80 hover:border-white/40'
                     }`}
                   >
                     <Bookmark
@@ -595,7 +650,27 @@ export function ShowroomSection({
                   {car.tagline}
                 </p>
 
-                <div className="mt-5 flex items-center justify-between border-t border-white/8 pt-4">
+                {/* Quick-paint swatches: launch directly in 3D with selected color */}
+                <div className="mt-4 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5" aria-label={`Available finishes for ${car.name}`}>
+                    {car.availableFinishes.slice(0, 6).map((swatch) => (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        title={`Explore in ${swatch.name}`}
+                        aria-label={`Open ${car.name} in ${swatch.name} in 3D`}
+                        onClick={() => onExplore3D(car, swatch.id, null)}
+                        style={{ backgroundColor: swatch.hex }}
+                        className="h-4 w-4 rounded-full border border-white/30 transition-transform hover:scale-125 hover:border-[#00F0FF] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-white/45">
+                    {car.availableFinishes.length} paints
+                  </span>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-4">
                   <span className="font-mono-tech text-sm font-medium text-white/90">
                     {car.priceFormatted}
                   </span>
@@ -639,11 +714,10 @@ export function ShowroomSection({
                 onClick={() => onOpenDetail(car)}
                 className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-lg bg-[#12151c] sm:w-56"
               >
-                <img
-                  src={car.heroImage}
-                  alt={`${car.brand} ${car.name}`}
-                  referrerPolicy="no-referrer"
+                <VehicleMedia
+                  vehicle={car}
                   className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                  compact
                 />
               </button>
 

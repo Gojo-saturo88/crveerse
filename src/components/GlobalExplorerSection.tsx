@@ -5,6 +5,7 @@ import type {
   ShowroomPowertrain,
   VehicleRecord,
 } from '../types/car';
+import { VehicleMedia } from './VehicleMedia';
 
 interface GlobalExplorerSectionProps {
   vehicles: VehicleRecord[];
@@ -119,7 +120,7 @@ export function GlobalExplorerSection({
       </div>
 
       {/* Country Selector Grid */}
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => setSelectedCountry('All')}
@@ -269,10 +270,8 @@ export function GlobalExplorerSection({
               className="flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#0d0f14] transition-colors hover:border-white/25"
             >
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
-                <img
-                  src={v.heroImage}
-                  alt={`${v.brand} ${v.name}`}
-                  referrerPolicy="no-referrer"
+                <VehicleMedia
+                  vehicle={v}
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0d0f14] via-transparent to-transparent" />

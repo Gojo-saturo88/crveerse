@@ -35,7 +35,7 @@ export function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/8 bg-[#070709]/95">
+    <header className="sticky top-0 z-40 border-b border-white/8 bg-[#070709]/82 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-5 sm:gap-8 sm:px-8">
         {/* Zone 1: Single-line Brand wordmark */}
         <button
@@ -125,7 +125,7 @@ export function Navbar({
       {mobileMenuOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="animate-fade-fast border-t border-white/8 bg-[#0b0d12] px-5 py-3 md:hidden"
+          className="animate-fade-fast border-t border-white/8 bg-[#0b0d12]/95 px-5 py-3 backdrop-blur-xl md:hidden"
         >
           <div className="flex flex-col divide-y divide-white/8 text-sm">
             <button

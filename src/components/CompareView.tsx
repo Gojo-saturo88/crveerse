@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Bookmark, ExternalLink, Plus, Rotate3d, X } from 'lucide-react';
 import type { VehicleRecord } from '../types/car';
+import { VehicleMedia } from './VehicleMedia';
 
 interface CompareViewProps {
   vehicles: VehicleRecord[];
@@ -10,7 +11,12 @@ interface CompareViewProps {
   onViewDetails: (vehicle: VehicleRecord) => void;
 }
 
-type ChartMetric = 'horsepower' | 'torqueNm' | 'zeroToHundredSec' | 'topSpeedKmh';
+type ChartMetric =
+  | 'horsepower'
+  | 'torqueNm'
+  | 'zeroToHundredSec'
+  | 'topSpeedKmh'
+  | 'powerToWeight';
 
 const CHART_METRICS: {
   id: ChartMetric;
@@ -19,16 +25,36 @@ const CHART_METRICS: {
   lowerIsBetter?: boolean;
 }[] = [
   { id: 'horsepower', label: 'Peak Output', unit: 'PS' },
+  { id: 'powerToWeight', label: 'Power / Weight', unit: 'PS/t' },
   { id: 'torqueNm', label: 'Peak Torque', unit: 'Nm' },
   { id: 'zeroToHundredSec', label: '0–100 km/h', unit: 's', lowerIsBetter: true },
   { id: 'topSpeedKmh', label: 'Top Speed', unit: 'km/h' },
 ];
 
 const DEFAULT_SELECTED = [
-  'gt-r8-apex',
+  'bmw-m5-g90',
+  'lamborghini-revuelto',
+  'bugatti-chiron-ss',
   'porsche-911-carrera-992',
-  'ferrari-296-gtb',
-  'volta-ers',
+];
+
+const BATTLE_PRESETS: { label: string; ids: string[] }[] = [
+  {
+    label: 'Super Sedans',
+    ids: ['bmw-m5-g90', 'porsche-taycan-turbo-gt', 'tesla-model-3-perf', 'audi-rs6-avant'],
+  },
+  {
+    label: 'Hypercar Kings',
+    ids: ['bugatti-chiron-ss', 'koenigsegg-jesko-absolut', 'rimac-nevera', 'lamborghini-revuelto'],
+  },
+  {
+    label: 'German Icons',
+    ids: ['bmw-m5-g90', 'bmw-m4-comp-g82', 'porsche-911-carrera-992', 'mercedes-amg-g63'],
+  },
+  {
+    label: 'JDM Legends',
+    ids: ['nissan-gtr-nismo', 'toyota-gr-supra-30', 'honda-civic-type-r-fl5', 'mazda-mx5-miata'],
+  },
 ];
 
 function getNumericBest(
@@ -105,10 +131,22 @@ export function CompareView({
     'min'
   );
 
+  const getMetricValue = (v: VehicleRecord, metric: ChartMetric): number | null => {
+    if (metric === 'powerToWeight') {
+      return Math.round((v.horsepower / (v.weightKg / 1000)) * 10) / 10;
+    }
+    return v[metric];
+  };
+
+  const bestPtW = getNumericBest(
+    compared.map((v) => getMetricValue(v, 'powerToWeight')),
+    'max'
+  );
+
   const metricCfg = CHART_METRICS.find((m) => m.id === activeMetric) ?? CHART_METRICS[0];
   const chartValues = compared.map((v) => ({
     vehicle: v,
-    value: v[activeMetric] as number | null,
+    value: getMetricValue(v, activeMetric),
   }));
   const maxChartVal = Math.max(
     1,
@@ -153,6 +191,23 @@ export function CompareView({
         </div>
       </div>
 
+      {/* Quick Matchup Battle Presets */}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-white/45">Quick Matchups:</span>
+        {BATTLE_PRESETS.map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            onClick={() =>
+              setSelectedIds(preset.ids.filter((id) => vehicles.some((v) => v.id === id)))
+            }
+            className="rounded-md border border-white/14 bg-[#0d0f14] px-3 py-1.5 text-xs font-medium text-white/80 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+
       {/* Vehicle Slot Controls */}
       {compared.length === 0 ? (
         <div className="mt-10 rounded-xl border border-white/10 bg-[#0d0f14] p-10 text-center">
@@ -174,11 +229,10 @@ export function CompareView({
                 className="flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#0d0f14]"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
-                  <img
-                    src={v.heroImage}
-                    alt={`${v.brand} ${v.name}`}
-                    referrerPolicy="no-referrer"
+                  <VehicleMedia
+                    vehicle={v}
                     className="h-full w-full object-cover"
+                    compact
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0d0f14] via-transparent to-transparent" />
                   <div className="absolute right-2 top-2 flex gap-1.5">
@@ -433,6 +487,24 @@ export function CompareView({
                       {v.horsepower.toLocaleString()} PS
                     </td>
                   ))}
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 text-white/55">Power-to-Weight</td>
+                  {compared.map((v) => {
+                    const ptw = getMetricValue(v, 'powerToWeight') ?? 0;
+                    return (
+                      <td
+                        key={v.id}
+                        className={`font-mono-tech px-4 py-3 font-medium ${
+                          bestPtW !== null && ptw === bestPtW
+                            ? 'bg-[#00F0FF]/10 text-[#00F0FF]'
+                            : 'text-white/85'
+                        }`}
+                      >
+                        {ptw.toFixed(1)} PS/t
+                      </td>
+                    );
+                  })}
                 </tr>
                 <tr>
                   <td className="px-4 py-3 text-white/55">Peak Torque</td>

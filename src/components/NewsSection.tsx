@@ -31,12 +31,30 @@ const NEWS_CATEGORIES: NewsCategory[] = [
 
 const EDITORIAL_UPDATES: NewsItem[] = [
   {
+    id: 'upd-bmw-m5',
+    category: 'New Launches',
+    title: 'BMW M5 Sedan (G90) & 17 New Global Icons Added to CARVERSE',
+    date: '2026-12-21',
+    summary:
+      'Explore the 727 PS M Hybrid BMW M5 in Isle of Man Green alongside Lamborghini Revuelto, Bugatti Chiron Super Sport, Mercedes-AMG G 63, Audi RS6 Avant, Nissan GT-R NISMO, McLaren 750S, Koenigsegg Jesko Absolut, Rimac Nevera, and more—now 24 vehicles across 8 countries.',
+    tagNote: 'Catalog Expansion',
+  },
+  {
+    id: 'upd-3d-silhouettes',
+    category: 'Announcements',
+    title: 'Dedicated 3D Sedan, SUV & Wagon Silhouettes + Custom Color Studio',
+    date: '2026-12-21',
+    summary:
+      'The 3D Color Studio now renders tailored 4-door sedan, upright SUV, and widebody wagon proportions with live custom hex paint picking, caliper colors, rim finishes, and window tint across the entire showroom.',
+    tagNote: 'Platform Upgrade',
+  },
+  {
     id: 'upd-1',
     category: 'Announcements',
-    title: 'CARVERSE Platform Upgrade: Comparison 2.0 & 3D Configurator',
+    title: 'CARVERSE Platform Upgrade: Comparison 2.0 & Battle Presets',
     date: '2026-12-19',
     summary:
-      'Side-by-side comparison now supports up to four vehicles with interactive SVG charts, while GT-R8 Apex and Volta E-RS add real-time paint finish, wheel style, interior trim, and spoiler controls.',
+      'Side-by-side comparison supports up to four vehicles with Power-to-Weight charts and instant presets for Super Sedans, Hypercar Kings, German Icons, and JDM Legends.',
     tagNote: 'Platform Note',
   },
   {
@@ -45,7 +63,7 @@ const EDITORIAL_UPDATES: NewsItem[] = [
     title: '800V Silicon-Carbide Architecture Benchmarks in the Database',
     date: '2026-12-14',
     summary:
-      'High-voltage electric architecture data points have been standardized across charging rate, battery pack capacity, and WLTP reference targets inside the encyclopedia.',
+      'High-voltage electric architecture data points have been standardized across Porsche Taycan Turbo GT, Rimac Nevera, Tesla Model 3 Performance, and Volta E-RS.',
     tagNote: 'Editorial Note',
   },
   {

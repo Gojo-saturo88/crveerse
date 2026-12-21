@@ -18,7 +18,7 @@ export function ComponentInfoPanel({
   return (
     <aside
       aria-label="Component details"
-      className="animate-panel-in fixed inset-x-3 bottom-3 z-40 flex max-h-[62vh] flex-col overflow-hidden rounded-xl border border-white/14 bg-[#0d0f14]/97 text-[#f2f3f5] shadow-2xl sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-20 sm:max-h-none sm:w-[min(344px,calc(100vw-2rem))]"
+      className="animate-panel-in fixed inset-x-3 bottom-3 z-40 flex max-h-[62vh] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0b0d12]/88 text-[#f2f3f5] shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-20 sm:max-h-none sm:w-[min(344px,calc(100vw-2rem))]"
     >
       {/* Panel header */}
       <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-3.5 sm:py-4">

@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { ArrowLeft, Bookmark, Box, Check, ExternalLink, Layers } from 'lucide-react';
+import { ArrowLeft, Bookmark, Box, Check, ExternalLink, Layers, Pipette } from 'lucide-react';
 import type { VehicleRecord } from '../types/car';
+import { VehicleMedia } from './VehicleMedia';
+
+const HEX_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 interface VehicleDetailViewProps {
   vehicle: VehicleRecord;
   onBack: () => void;
-  onExplore3D: (vehicle: VehicleRecord) => void;
+  onExplore3D: (vehicle: VehicleRecord, finishId?: string, customHex?: string | null) => void;
   isFavorite?: boolean;
   onToggleFavorite?: (vehicleId: string) => void;
 }
@@ -19,10 +22,35 @@ export function VehicleDetailView({
 }: VehicleDetailViewProps) {
   const [activeImage, setActiveImage] = useState(vehicle.heroImage);
   const [selectedFinishId, setSelectedFinishId] = useState(vehicle.defaultFinishId);
+  const [customHex, setCustomHex] = useState<string | null>(null);
+  const [hexDraft, setHexDraft] = useState('');
 
   const selectedFinish =
     vehicle.availableFinishes.find((f) => f.id === selectedFinishId) ??
     vehicle.availableFinishes[0];
+
+  const activeHex = customHex ?? selectedFinish.hex;
+  const activePaintName = customHex ? 'Custom Paint' : selectedFinish.name;
+
+  const handleSelectSwatch = (finishId: string, hex: string) => {
+    setSelectedFinishId(finishId);
+    setCustomHex(null);
+    setHexDraft(hex.toUpperCase());
+  };
+
+  const handleColorInput = (hex: string) => {
+    const upper = hex.toUpperCase();
+    setCustomHex(upper);
+    setHexDraft(upper);
+  };
+
+  const handleHexDraftChange = (raw: string) => {
+    setHexDraft(raw);
+    const trimmed = raw.trim().startsWith('#') ? raw.trim() : `#${raw.trim()}`;
+    if (HEX_REGEX.test(trimmed)) {
+      setCustomHex(trimmed.toUpperCase());
+    }
+  };
 
   return (
     <main className="mx-auto max-w-[1320px] px-5 py-8 sm:px-8 sm:py-12">
@@ -56,21 +84,40 @@ export function VehicleDetailView({
       {/* Primary split layout: Gallery left, Contiguous specification & 3D CTA right */}
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/10 bg-[#0d0f14]">
-            <img
+          <div
+            className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border bg-[#0d0f14] transition-[border-color,box-shadow] duration-300"
+            style={{
+              borderColor: `${activeHex}66`,
+              boxShadow: `0 0 42px -16px ${activeHex}55`,
+            }}
+          >
+            <VehicleMedia
+              vehicle={vehicle}
               src={activeImage}
               alt={`${vehicle.brand} ${vehicle.name}`}
-              referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] transition-colors duration-300"
+              style={{ backgroundColor: activeHex }}
+            />
+            <div className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#090b10]/78 px-3 py-1.5 text-xs text-white/90 backdrop-blur-md">
+              <span
+                className="h-3 w-3 rounded-full border border-white/40 transition-colors duration-300"
+                style={{ backgroundColor: activeHex }}
+              />
+              <span className="font-medium">{activePaintName}</span>
+              <span aria-hidden="true" className="text-white/35">·</span>
+              <span className="font-mono-tech text-[11px] text-white/65">{activeHex.toUpperCase()}</span>
+            </div>
             <button
               type="button"
-              onClick={() => onExplore3D(vehicle)}
-              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg bg-[#0d0f14]/92 px-4 py-2.5 text-xs font-semibold text-white border border-white/20 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+              onClick={() => onExplore3D(vehicle, selectedFinishId, customHex)}
+              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg border border-white/22 bg-[#0a0d14]/82 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
             >
               <Box className="h-4 w-4" />
-              <span>Launch Interactive 3D</span>
+              <span>Launch in This Paint</span>
             </button>
           </div>
 
@@ -150,22 +197,25 @@ export function VehicleDetailView({
             </span>
           </div>
 
-          {/* Paint Finish Selector Preview */}
-          <div>
+          {/* Paint Finish Selector + Custom Color Picker */}
+          <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-white/55">Factory Exterior Finish</span>
-              <span className="text-white/90">{selectedFinish.name}</span>
+              <span className="text-white/55">Exterior Finish</span>
+              <span className="font-medium text-white/90">
+                {activePaintName}{' '}
+                <span className="font-mono-tech text-white/50">· {activeHex.toUpperCase()}</span>
+              </span>
             </div>
-            <div className="mt-3 flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               {vehicle.availableFinishes.map((swatch) => {
-                const isSelected = swatch.id === selectedFinishId;
+                const isSelected = !customHex && swatch.id === selectedFinishId;
                 return (
                   <button
                     key={swatch.id}
                     type="button"
                     title={swatch.name}
                     aria-label={swatch.name}
-                    onClick={() => setSelectedFinishId(swatch.id)}
+                    onClick={() => handleSelectSwatch(swatch.id, swatch.hex)}
                     style={{ backgroundColor: swatch.hex }}
                     className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform ${
                       isSelected
@@ -177,18 +227,57 @@ export function VehicleDetailView({
                   </button>
                 );
               })}
+
+              {/* Custom Color Wheel Trigger */}
+              <label
+                title="Pick any custom paint color"
+                className={`relative flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border transition-transform ${
+                  customHex
+                    ? 'scale-110 border-[#00F0FF] ring-2 ring-[#00F0FF]/40'
+                    : 'border-white/30 hover:scale-105'
+                }`}
+                style={{
+                  background: customHex
+                    ? customHex
+                    : 'conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #00f0ff, #007aff, #af52de, #ff3b30)',
+                }}
+              >
+                <input
+                  type="color"
+                  aria-label="Pick custom exterior paint color"
+                  value={activeHex}
+                  onChange={(e) => handleColorInput(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+                <Pipette className="pointer-events-none h-3.5 w-3.5 text-white drop-shadow" />
+              </label>
+
+              {/* Hex code input */}
+              <input
+                type="text"
+                value={hexDraft || activeHex.toUpperCase()}
+                onChange={(e) => handleHexDraftChange(e.target.value)}
+                onBlur={() => setHexDraft(activeHex.toUpperCase())}
+                maxLength={7}
+                spellCheck={false}
+                aria-label="Custom paint hex code"
+                className="font-mono-tech h-8 w-[88px] rounded-lg border border-white/15 bg-[#0d0f14] px-2.5 text-xs uppercase text-white/90 transition-colors focus:border-[#00F0FF] focus:outline-none"
+              />
             </div>
+            <p className="text-[11px] text-white/45">
+              Selecting a swatch or custom hex carries straight into the live 3D configurator.
+            </p>
           </div>
 
           {/* Primary Explore in 3D CTA */}
           <div className="space-y-3 pt-1">
             <button
               type="button"
-              onClick={() => onExplore3D(vehicle)}
+              onClick={() => onExplore3D(vehicle, selectedFinishId, customHex)}
               className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#FF6B00] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#ff7d1f] focus-visible:outline-2 focus-visible:outline-[#00F0FF]"
             >
               <Box className="h-4 w-4" />
-              <span>Explore in 3D</span>
+              <span>Open in 3D Color Studio</span>
             </button>
             <div className="flex items-center justify-between text-xs text-white/50">
               <span className="inline-flex items-center gap-1.5">

@@ -20,7 +20,7 @@ import { NewsSection } from './components/NewsSection';
 import { ShowroomSection } from './components/ShowroomSection';
 import { SoundStudioView } from './components/SoundStudioView';
 import { VehicleDetailView } from './components/VehicleDetailView';
-import { VEHICLES } from './data/vehicles';
+import { VEHICLES, getVehicleById } from './data/vehicles';
 import { useGarage } from './hooks/useGarage';
 import type { AppViewRoute, VehicleRecord } from './types/car';
 
@@ -81,8 +81,14 @@ export default function App() {
   const [view, setView] = useState<AppViewRoute>('home');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleRecord>(VEHICLES[0]);
   const [explorerVehicle, setExplorerVehicle] = useState<VehicleRecord | null>(null);
+  const [explorerInitialPaint, setExplorerInitialPaint] = useState<{
+    finishId?: string;
+    customHex?: string | null;
+  } | null>(null);
 
   const garage = useGarage();
+  const countryCount = new Set(VEHICLES.map((v) => v.countryOfOrigin)).size;
+  const bmwM5 = getVehicleById('bmw-m5-g90');
 
   const navigate = (route: AppViewRoute) => {
     setView(route);
@@ -95,7 +101,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openExplorer = (vehicle: VehicleRecord) => {
+  const openExplorer = (
+    vehicle: VehicleRecord,
+    finishId?: string,
+    customHex?: string | null
+  ) => {
+    setExplorerInitialPaint(
+      finishId !== undefined || customHex !== undefined
+        ? { finishId, customHex: customHex ?? null }
+        : null
+    );
     setExplorerVehicle(vehicle);
   };
 
@@ -138,8 +153,9 @@ export default function App() {
                   Engineering seen from every angle.
                 </h1>
                 <p className="max-w-lg text-base leading-relaxed text-white/68">
-                  Orbit, explode, and customize our 32-assembly 3D models, compare up to
-                  four verified vehicles side-by-side, and explore global manufacturers.
+                  Explore {VEHICLES.length} iconic vehicles—including the BMW M5 (G90),
+                  Lamborghini Revuelto, Bugatti Chiron SS, AMG G 63, and GT-R NISMO—with live
+                  3D paint customization, exploded views, and side-by-side spec battles.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
@@ -152,10 +168,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('explorer')}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 px-5 py-3 text-sm font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
+                    onClick={() => openDetail(bmwM5)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 px-5 py-3 text-sm font-medium text-white/85 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
                   >
-                    <span>Global Explorer</span>
+                    <span>BMW M5 (G90)</span>
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -180,9 +196,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => openExplorer(VEHICLES[0])}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/55 bg-[#081216]/90 px-3.5 py-2 text-xs font-medium text-[#00F0FF] transition-colors hover:bg-[#00F0FF]/18"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/55 bg-[#081216]/75 px-3.5 py-2 text-xs font-medium text-[#00F0FF] backdrop-blur-md transition-colors hover:bg-[#00F0FF]/18"
                     >
-                      <span>Configurator &amp; Explode</span>
+                      <span>Paint &amp; Explode in 3D</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -214,8 +230,73 @@ export default function App() {
                 <div className="px-4 py-5 sm:px-6">
                   <div className="text-xs text-white/45">Global Regions</div>
                   <div className="font-mono-tech mt-1 text-2xl font-semibold text-white">
-                    4 Countries
+                    {countryCount} Countries
                   </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* ═══════════════ SPOTLIGHT: BMW M5 SEDAN (G90) ═══════════════ */}
+          <section className="mx-auto max-w-[1320px] px-5 pt-12 sm:px-8 sm:pt-16">
+            <div className="grid grid-cols-1 items-stretch overflow-hidden rounded-xl border border-white/12 bg-[#0c0e13] lg:grid-cols-12">
+              <div className="relative aspect-[16/9] overflow-hidden bg-black lg:col-span-7 lg:aspect-auto lg:min-h-[300px]">
+                <img
+                  src={bmwM5.heroImage}
+                  alt="BMW M5 Sedan G90 finished in Isle of Man Green"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#0c0e13]/70" />
+              </div>
+              <div className="flex flex-col justify-center space-y-4 p-6 sm:p-8 lg:col-span-5">
+                <div className="text-xs font-medium text-[#00F0FF]">
+                  Featured Addition · Germany · Plug-in Hybrid Sedan
+                </div>
+                <h2 className="font-display text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
+                  BMW M5 Sedan (G90)
+                </h2>
+                <p className="text-sm leading-relaxed text-white/65">
+                  {bmwM5.tagline} Now featured with our dedicated 3D Sedan silhouette,
+                  Isle of Man Green paint, custom hex picker, and Super Sedans comparison.
+                </p>
+                <div className="grid grid-cols-3 gap-3 border-y border-white/10 py-3.5 font-mono-tech text-xs">
+                  <div>
+                    <div className="font-sans text-[10px] text-white/45">Output</div>
+                    <div className="text-white">{bmwM5.keyStats.power}</div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[10px] text-white/45">Torque</div>
+                    <div className="text-white">{bmwM5.torqueNm?.toLocaleString()} Nm</div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[10px] text-white/45">0–100</div>
+                    <div className="text-white">{bmwM5.keyStats.zeroToHundred}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openExplorer(bmwM5, bmwM5.defaultFinishId, null)}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#FF6B00] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#ff7d1f]"
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                    <span>Customize in 3D</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDetail(bmwM5)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 px-4 text-xs font-medium text-white/85 transition-colors hover:border-white/35 hover:text-white"
+                  >
+                    <span>Full Specs</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('compare')}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 px-4 text-xs font-medium text-white/85 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF]"
+                  >
+                    <span>Compare</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -248,7 +329,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigate('explorer')}
-                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#00F0FF]/50 hover:bg-[#10131a]"
                 >
                   <Globe2 className="h-5 w-5 text-[#00F0FF]" />
                   <h3 className="mt-3 font-display text-lg font-semibold text-white">
@@ -261,7 +342,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigate('lab')}
-                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#FF6B00]/50 hover:bg-[#10131a]"
                 >
                   <Wrench className="h-5 w-5 text-[#FF6B00]" />
                   <h3 className="mt-3 font-display text-lg font-semibold text-white">
@@ -274,7 +355,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigate('sound')}
-                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-colors hover:border-[#00F0FF]/50"
+                  className="group rounded-xl border border-white/12 bg-[#0d0f14] p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/35 hover:bg-[#10131a]"
                 >
                   <AudioLines className="h-5 w-5 text-white/85" />
                   <h3 className="mt-3 font-display text-lg font-semibold text-white">
@@ -383,6 +464,7 @@ export default function App() {
 
       {view === 'detail' && (
         <VehicleDetailView
+          key={selectedVehicle.id}
           vehicle={selectedVehicle}
           onBack={() => navigate('home')}
           onExplore3D={openExplorer}
@@ -483,10 +565,15 @@ export default function App() {
         <Suspense fallback={<ViewerLoaderOverlay />}>
           <InteractiveCarViewer
             vehicle={explorerVehicle}
-            onClose={() => setExplorerVehicle(null)}
+            onClose={() => {
+              setExplorerVehicle(null);
+              setExplorerInitialPaint(null);
+            }}
             graphicsMode={garage.graphicsMode}
             onGraphicsModeChange={garage.setGraphicsMode}
             initialConfig={garage.savedConfigs[explorerVehicle.id]}
+            initialFinishId={explorerInitialPaint?.finishId}
+            initialCustomHex={explorerInitialPaint?.customHex}
             onSaveConfig={garage.saveConfig}
             isFavorite={garage.isFavorite(explorerVehicle.id)}
             onToggleFavorite={garage.toggleFavorite}

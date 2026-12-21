@@ -60,6 +60,10 @@ export type PaintFinishType = 'metallic' | 'matte' | 'gloss' | 'pearlescent';
 
 export type WheelStyleType = 'y-spoke' | 'aero-disc' | 'split-5';
 
+export type WheelFinishType = 'gunmetal' | 'silver' | 'gloss-black' | 'bronze';
+
+export type WindowTintType = 'clear' | 'smoked' | 'limo';
+
 export type InteriorColorType = 'obsidian' | 'cognac' | 'slate' | 'crimson';
 
 export type GraphicsQualityMode = 'auto' | 'low' | 'high';
@@ -127,8 +131,12 @@ export interface PaintFinish {
 
 export interface SavedCarConfiguration {
   finishId: string;
+  customPaintHex?: string;
   paintFinishType: PaintFinishType;
   wheelStyle: WheelStyleType;
+  wheelFinish?: WheelFinishType;
+  caliperColor?: string;
+  windowTint?: WindowTintType;
   interiorColor: InteriorColorType;
   spoilerVisible: boolean;
   lightingPreset: StudioLightingPreset;
@@ -170,12 +178,20 @@ export interface CarComponentRecord {
 export interface VehicleModelConfig {
   mode: 'procedural-multi-mesh' | 'hotspot-fallback';
   glbUrl?: string;
-  silhouetteStyle: 'apex-gt' | 'strada-gt' | 'volta-ev';
+  silhouetteStyle: 'apex-gt' | 'strada-gt' | 'volta-ev' | 'sedan' | 'suv' | 'wagon';
   supportsMeshRaycasting: boolean;
   supportsExplodedView?: boolean;
   supportsCustomization?: boolean;
   fallbackHotspotIds?: ComponentId[];
 }
+
+export type EngineSoundProfileId =
+  | 'inline6'
+  | 'v8'
+  | 'v12'
+  | 'w16'
+  | 'boxer6'
+  | 'electric';
 
 export interface VehicleRecord {
   id: string;
@@ -211,6 +227,8 @@ export interface VehicleRecord {
   summary: string;
   priceFormatted: string;
   heroImage: string;
+  useStudioPoster?: boolean;
+  soundProfileId?: EngineSoundProfileId;
   galleryImages: string[];
   drivetrain: string;
   powertrain: string;

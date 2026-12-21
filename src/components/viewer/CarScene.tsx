@@ -16,15 +16,53 @@ import type {
   PartVisibilityState,
   StudioLightingPreset,
   VehicleRecord,
+  WheelFinishType,
   WheelStyleType,
+  WindowTintType,
 } from '../../types/car';
 
 const INTERIOR_COLORS: Record<InteriorColorType, { hex: string; sheen: string }> = {
   obsidian: { hex: '#1a1c22', sheen: '#3a3f4a' },
-  cognac: { hex: '#6e3f22', sheen: '#9a5e34' },
-  slate: { hex: '#38414e', sheen: '#5d6b7d' },
-  crimson: { hex: '#5c1a22', sheen: '#8e2c36' },
+  cognac: { hex: '#7a4424', sheen: '#a86436' },
+  slate: { hex: '#434f61', sheen: '#6b7d94' },
+  crimson: { hex: '#741e29', sheen: '#ab3440' },
 };
+
+const WHEEL_FINISHES: Record<
+  WheelFinishType,
+  { alloy: string; machined: string; metalness: number; roughness: number }
+> = {
+  gunmetal: { alloy: '#4b525e', machined: '#c9d0da', metalness: 0.94, roughness: 0.22 },
+  silver: { alloy: '#cfd6df', machined: '#f1f5f9', metalness: 0.96, roughness: 0.14 },
+  'gloss-black': { alloy: '#12151a', machined: '#2e333c', metalness: 0.85, roughness: 0.12 },
+  bronze: { alloy: '#8f6b43', machined: '#c7a274', metalness: 0.92, roughness: 0.22 },
+};
+
+const WINDOW_TINTS: Record<WindowTintType, { color: string; opacity: number; transmission: number }> = {
+  clear: { color: '#1b2b3d', opacity: 0.36, transmission: 0.82 },
+  smoked: { color: '#0c1420', opacity: 0.58, transmission: 0.62 },
+  limo: { color: '#05070a', opacity: 0.84, transmission: 0.24 },
+};
+
+const GLB_PAINT_KEYWORDS = [
+  'body',
+  'paint',
+  'carpaint',
+  'car_paint',
+  'chassis',
+  'exterior',
+  'shell',
+  'hood',
+  'bonnet',
+  'door',
+  'fender',
+  'bumper',
+  'roof',
+  'trunk',
+  'spoiler',
+  'wing',
+  'quarter',
+];
 
 export interface HoverPayload {
   componentId: ComponentId;
@@ -80,26 +118,26 @@ const LIGHTING_CONFIGS: Record<
   }
 > = {
   'dark-cinematic': {
-    bg: '#050507',
-    fogColor: '#050507',
-    floorColor: '#07080b',
-    floorRoughness: 0.56,
-    floorMetalness: 0.42,
+    bg: '#080a0f',
+    fogColor: '#080a0f',
+    floorColor: '#0c0f15',
+    floorRoughness: 0.48,
+    floorMetalness: 0.48,
     ringColor: '#ffffff',
-    ringOpacity: 0.1,
+    ringOpacity: 0.12,
     accentRingColor: '#00F0FF',
-    hemiSky: '#a9c4e6',
-    hemiGround: '#181412',
-    hemiIntensity: 0.65,
-    keyColor: '#fff5e6',
-    keyIntensity: 2.25,
+    hemiSky: '#c6daf5',
+    hemiGround: '#1e1b18',
+    hemiIntensity: 0.85,
+    keyColor: '#fff6ea',
+    keyIntensity: 2.75,
     keyPos: [6.5, 9.0, 5.5],
-    fillColor: '#cce8ff',
-    fillIntensity: 1.15,
-    rimColor: '#e2f2ff',
-    rimIntensity: 1.35,
-    envIntensity: 0.95,
-    shadowOpacity: 0.88,
+    fillColor: '#d7eeff',
+    fillIntensity: 1.45,
+    rimColor: '#e8f4ff',
+    rimIntensity: 1.65,
+    envIntensity: 1.25,
+    shadowOpacity: 0.85,
   },
   'neutral-engineering': {
     bg: '#dfe3e8',
@@ -187,6 +225,7 @@ export interface SceneModelStatus {
     | 'external-glb-mapped'
     | 'external-glb-fallback';
   mappedCount: number;
+  glbPaintMeshCount?: number;
   supportsExplodedView: boolean;
   loading: boolean;
   progress: number;
@@ -196,8 +235,12 @@ export interface SceneModelStatus {
 interface CarSceneProps {
   vehicle: VehicleRecord;
   finish: PaintFinish;
+  customPaintHex: string | null;
   paintFinishType: PaintFinishType;
   wheelStyle: WheelStyleType;
+  wheelFinish: WheelFinishType;
+  caliperColor: string;
+  windowTint: WindowTintType;
   interiorColor: InteriorColorType;
   spoilerVisible: boolean;
   lightingPreset: StudioLightingPreset;
@@ -224,8 +267,12 @@ interface CarSceneProps {
 export function CarScene({
   vehicle,
   finish,
+  customPaintHex,
   paintFinishType,
   wheelStyle,
+  wheelFinish,
+  caliperColor,
+  windowTint,
   interiorColor,
   spoilerVisible,
   lightingPreset,
@@ -288,30 +335,36 @@ export function CarScene({
     return () => demoRig.dispose();
   }, [demoRig]);
 
-  // Sync dynamic paint finish & surface type without geometry rebuild
+  const glbPaintMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+
+  // Sync dynamic paint finish & surface type on demoRig (works on ALL 7 showroom vehicles!)
   useEffect(() => {
+    const activeHex = customPaintHex ?? finish.hex;
     const mat = demoRig.paintMaterial;
-    mat.color.set(finish.hex);
+    mat.color.set(activeHex);
 
     if (paintFinishType === 'matte') {
-      mat.metalness = 0.22;
-      mat.roughness = 0.72;
-      mat.clearcoat = 0.08;
-      mat.clearcoatRoughness = 0.65;
+      mat.metalness = 0.12;
+      mat.roughness = 0.78;
+      mat.clearcoat = 0.04;
+      mat.clearcoatRoughness = 0.72;
       mat.iridescence = 0;
+      mat.envMapIntensity = 0.75;
     } else if (paintFinishType === 'gloss') {
-      mat.metalness = 0.14;
-      mat.roughness = 0.12;
+      mat.metalness = 0.12;
+      mat.roughness = 0.09;
       mat.clearcoat = 1.0;
-      mat.clearcoatRoughness = 0.04;
+      mat.clearcoatRoughness = 0.03;
       mat.iridescence = 0;
+      mat.envMapIntensity = 1.65;
     } else if (paintFinishType === 'pearlescent') {
-      mat.metalness = 0.72;
-      mat.roughness = 0.2;
+      mat.metalness = 0.68;
+      mat.roughness = 0.16;
       mat.clearcoat = 1.0;
-      mat.clearcoatRoughness = 0.06;
-      mat.iridescence = 0.85;
-      mat.iridescenceIOR = 1.38;
+      mat.clearcoatRoughness = 0.05;
+      mat.iridescence = 1.0;
+      mat.iridescenceIOR = 1.42;
+      mat.envMapIntensity = 1.75;
     } else {
       // metallic (default)
       mat.metalness = finish.metalness;
@@ -319,28 +372,76 @@ export function CarScene({
       mat.clearcoat = finish.clearcoat;
       mat.clearcoatRoughness = finish.clearcoatRoughness;
       mat.iridescence = 0;
+      mat.envMapIntensity = 1.5;
     }
     mat.needsUpdate = true;
-  }, [demoRig, finish, paintFinishType]);
 
-  // Sync wheel style, interior trim, and spoiler visibility (only on compatible multi-mesh rig)
+    // Also tint matched exterior paint meshes when a custom GLB is loaded
+    if (externalModel && glbPaintMatsRef.current.length > 0) {
+      for (const glbMat of glbPaintMatsRef.current) {
+        glbMat.color.set(activeHex);
+        if (paintFinishType === 'matte') {
+          glbMat.metalness = 0.15;
+          glbMat.roughness = 0.75;
+        } else if (paintFinishType === 'gloss') {
+          glbMat.metalness = 0.18;
+          glbMat.roughness = 0.1;
+        } else if (paintFinishType === 'pearlescent') {
+          glbMat.metalness = 0.7;
+          glbMat.roughness = 0.18;
+        } else {
+          glbMat.metalness = finish.metalness;
+          glbMat.roughness = finish.roughness;
+        }
+        glbMat.needsUpdate = true;
+      }
+    }
+  }, [demoRig, finish, customPaintHex, paintFinishType, externalModel]);
+
+  // Sync wheel style, wheel finish, caliper accent, window tint, interior trim & spoiler on demoRig
   useEffect(() => {
-    if (isFallbackDemo || externalModel) return;
+    if (externalModel) return;
     demoRig.setWheelStyle(wheelStyle);
-  }, [demoRig, wheelStyle, isFallbackDemo, externalModel]);
+  }, [demoRig, wheelStyle, externalModel]);
 
   useEffect(() => {
-    if (isFallbackDemo || externalModel) return;
+    if (externalModel) return;
+    const wf = WHEEL_FINISHES[wheelFinish];
+    demoRig.wheelAlloyMaterial.color.set(wf.alloy);
+    demoRig.wheelAlloyMaterial.metalness = wf.metalness;
+    demoRig.wheelAlloyMaterial.roughness = wf.roughness;
+    demoRig.wheelAlloyMaterial.needsUpdate = true;
+    demoRig.machinedAlloyMaterial.color.set(wf.machined);
+    demoRig.machinedAlloyMaterial.needsUpdate = true;
+  }, [demoRig, wheelFinish, externalModel]);
+
+  useEffect(() => {
+    if (externalModel) return;
+    demoRig.caliperMaterial.color.set(caliperColor);
+    demoRig.caliperMaterial.needsUpdate = true;
+  }, [demoRig, caliperColor, externalModel]);
+
+  useEffect(() => {
+    if (externalModel) return;
+    const tint = WINDOW_TINTS[windowTint];
+    demoRig.glassMaterial.color.set(tint.color);
+    demoRig.glassMaterial.opacity = isSoftwareGl || lowPerformanceMode ? tint.opacity : Math.max(0.55, tint.opacity);
+    demoRig.glassMaterial.transmission = isSoftwareGl || lowPerformanceMode ? 0 : tint.transmission;
+    demoRig.glassMaterial.needsUpdate = true;
+  }, [demoRig, windowTint, isSoftwareGl, lowPerformanceMode, externalModel]);
+
+  useEffect(() => {
+    if (externalModel) return;
     const preset = INTERIOR_COLORS[interiorColor];
     demoRig.interiorMaterial.color.set(preset.hex);
     demoRig.interiorMaterial.sheenColor.set(preset.sheen);
     demoRig.interiorMaterial.needsUpdate = true;
-  }, [demoRig, interiorColor, isFallbackDemo, externalModel]);
+  }, [demoRig, interiorColor, externalModel]);
 
   useEffect(() => {
-    if (isFallbackDemo || externalModel) return;
+    if (externalModel) return;
     demoRig.spoilerGroup.visible = spoilerVisible;
-  }, [demoRig, spoilerVisible, isFallbackDemo, externalModel]);
+  }, [demoRig, spoilerVisible, externalModel]);
 
   // Sync category visibility toggles
   useEffect(() => {
@@ -408,6 +509,31 @@ export function CarScene({
       },
     })
       .then((result) => {
+        const matchedMats = new Set<THREE.MeshStandardMaterial>();
+        result.scene.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            const nameL = mesh.name.toLowerCase();
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              const matNameL = (m?.name || '').toLowerCase();
+              const isPaintMesh = GLB_PAINT_KEYWORDS.some(
+                (kw) => nameL.includes(kw) || matNameL.includes(kw)
+              );
+              if (
+                isPaintMesh &&
+                m &&
+                'color' in m &&
+                'roughness' in m &&
+                'metalness' in m
+              ) {
+                matchedMats.add(m as THREE.MeshStandardMaterial);
+              }
+            });
+          }
+        });
+        glbPaintMatsRef.current = Array.from(matchedMats);
+
         setExternalModel((prev) => {
           prev?.dispose();
           return result;
@@ -415,6 +541,7 @@ export function CarScene({
         onModelStatus({
           mode: result.mappedCount > 0 ? 'external-glb-mapped' : 'external-glb-fallback',
           mappedCount: result.mappedCount,
+          glbPaintMeshCount: glbPaintMatsRef.current.length,
           supportsExplodedView: result.supportsExplodedView,
           loading: false,
           progress: 100,
