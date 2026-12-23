@@ -53,10 +53,13 @@ export type CameraViewPreset =
 
 export type StudioLightingPreset =
   | 'dark-cinematic'
+  | 'obsidian-spotlight'
   | 'neutral-engineering'
   | 'daylight-studio';
 
 export type PaintFinishType = 'metallic' | 'matte' | 'gloss' | 'pearlescent';
+
+export type BodyKitType = 'stock' | 'aero-carbon' | 'track-pack';
 
 export type WheelStyleType = 'y-spoke' | 'aero-disc' | 'split-5';
 
@@ -139,6 +142,7 @@ export interface SavedCarConfiguration {
   windowTint?: WindowTintType;
   interiorColor: InteriorColorType;
   spoilerVisible: boolean;
+  bodyKit?: BodyKitType;
   lightingPreset: StudioLightingPreset;
   savedAt: string;
 }

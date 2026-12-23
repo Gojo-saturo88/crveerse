@@ -22,6 +22,7 @@ import {
   List,
   Maximize2,
   Minimize2,
+  Orbit,
   Palette,
   RotateCcw,
   Scan,
@@ -32,7 +33,12 @@ import {
   X,
 } from 'lucide-react';
 import { COMPONENT_CATEGORIES, COMPONENT_LIST } from '../../data/components';
+import {
+  selectPrimaryModelFile,
+  type CustomModelRequest,
+} from '../../three/modelLoader';
 import type {
+  BodyKitType,
   CameraViewPreset,
   ComponentCategory,
   ComponentId,
@@ -80,11 +86,22 @@ interface InteractiveCarViewerProps {
 const STUDIO_PRESETS: { id: StudioLightingPreset; label: string; desc: string }[] = [
   { id: 'dark-cinematic', label: 'Dark Cinematic', desc: 'Obsidian studio rim lighting' },
   {
+    id: 'obsidian-spotlight',
+    label: 'Obsidian Spotlight',
+    desc: 'Overhead key spot & cyan/orange accents',
+  },
+  {
     id: 'neutral-engineering',
     label: 'Neutral Engineering',
     desc: 'High-contrast CAD cyclorama',
   },
   { id: 'daylight-studio', label: 'Daylight Studio', desc: 'Natural skylight illumination' },
+];
+
+const BODY_KIT_OPTIONS: { id: BodyKitType; label: string; desc: string }[] = [
+  { id: 'stock', label: 'Stock', desc: 'Factory silhouette' },
+  { id: 'aero-carbon', label: 'Aero Carbon', desc: 'Splitter, skirts & strakes' },
+  { id: 'track-pack', label: 'Track Pack', desc: 'Canards, blades & GT wing' },
 ];
 
 const FINISH_TYPES: { id: PaintFinishType; label: string }[] = [
@@ -251,6 +268,9 @@ export function InteractiveCarViewer({
   const [spoilerVisible, setSpoilerVisible] = useState<boolean>(
     initialConfig?.spoilerVisible ?? true
   );
+  const [bodyKit, setBodyKit] = useState<BodyKitType>(
+    initialConfig?.bodyKit ?? 'stock'
+  );
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<'configurator' | 'studio'>('configurator');
@@ -281,6 +301,7 @@ export function InteractiveCarViewer({
   });
 
   const [showLabels, setShowLabels] = useState(false);
+  const [cinematicOrbit, setCinematicOrbit] = useState(false);
   const [cutawayMode, setCutawayMode] = useState(false);
   const [panelsOpen, setPanelsOpen] = useState(false);
   const [explodeIntensity, setExplodeIntensity] = useState(0);
@@ -290,6 +311,7 @@ export function InteractiveCarViewer({
   const [partDrawerOpen, setPartDrawerOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<ComponentCategory | 'All'>('All');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   const [hovered, setHovered] = useState<HoverPayload | null>(null);
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
@@ -300,8 +322,7 @@ export function InteractiveCarViewer({
     sourceMode: vehicle.model3d.supportsMeshRaycasting ? 'raycast-mesh' : 'hotspot-fallback',
   });
 
-  const [customGlbUrl, setCustomGlbUrl] = useState<string | null>(null);
-  const [customGlbName, setCustomGlbName] = useState<string | null>(null);
+  const [customModelRequest, setCustomModelRequest] = useState<CustomModelRequest | null>(null);
 
   const [modelStatus, setModelStatus] = useState<SceneModelStatus>({
     mode: vehicle.model3d.mode,
@@ -310,6 +331,7 @@ export function InteractiveCarViewer({
     loading: false,
     progress: 100,
     error: null,
+    diagnostics: null,
   });
 
   // Reset state cleanly ONLY when switching to a different vehicle (never on Save Build!)
@@ -333,12 +355,14 @@ export function InteractiveCarViewer({
     setWindowTint(initialConfig?.windowTint ?? 'smoked');
     setInteriorColor(initialConfig?.interiorColor ?? 'obsidian');
     setSpoilerVisible(initialConfig?.spoilerVisible ?? true);
+    setBodyKit(initialConfig?.bodyKit ?? 'stock');
     setLightingPreset(initialConfig?.lightingPreset ?? 'dark-cinematic');
     setSelectedId(null);
     setHovered(null);
     setCutawayMode(false);
     setPanelsOpen(false);
     setExplodeIntensity(0);
+    setCinematicOrbit(false);
     setPartVisibility(DEFAULT_VISIBILITY);
     setActiveView('studio');
     setCameraRequest((prev) => ({
@@ -348,13 +372,7 @@ export function InteractiveCarViewer({
     }));
   }, [vehicle, initialConfig, initialFinishId, initialCustomHex]);
 
-  useEffect(() => {
-    return () => {
-      if (customGlbUrl) URL.revokeObjectURL(customGlbUrl);
-    };
-  }, [customGlbUrl]);
-
-  // Keyboard shortcuts: C opens Paint & Style, R resets camera, H toggles dock, Esc closes panels
+  // Keyboard shortcuts: C Paint & Style, O Orbit turntable, R reset camera, H dock, Esc close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
@@ -365,8 +383,14 @@ export function InteractiveCarViewer({
         setStudioTab('configurator');
         setShowStudioPanel((prev) => !prev);
         setShowExplodeControls(false);
+      } else if (e.key === 'o' || e.key === 'O') {
+        setCinematicOrbit((prev) => {
+          showToast(prev ? 'Cinematic orbit paused' : 'Cinematic orbit enabled');
+          return !prev;
+        });
       } else if (e.key === 'r' || e.key === 'R') {
         setActiveView('studio');
+        setCinematicOrbit(false);
         setCameraRequest((prev) => ({
           position: CAMERA_PRESETS.studio.position,
           target: CAMERA_PRESETS.studio.target,
@@ -381,7 +405,7 @@ export function InteractiveCarViewer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, partDrawerOpen, showStudioPanel, showExplodeControls]);
+  }, [selectedId, partDrawerOpen, showStudioPanel, showExplodeControls, showToast]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -466,11 +490,13 @@ export function InteractiveCarViewer({
     setWindowTint('smoked');
     setInteriorColor('obsidian');
     setSpoilerVisible(true);
+    setBodyKit('stock');
     setLightingPreset('dark-cinematic');
     setPartVisibility(DEFAULT_VISIBILITY);
     setCutawayMode(false);
     setPanelsOpen(false);
     setShowLabels(false);
+    setCinematicOrbit(false);
     setExplodeIntensity(0);
     setSelectedId(null);
     setActiveView('studio');
@@ -494,6 +520,7 @@ export function InteractiveCarViewer({
       windowTint,
       interiorColor,
       spoilerVisible,
+      bodyKit,
       lightingPreset,
     });
     setConfigSavedNotice(true);
@@ -511,6 +538,7 @@ export function InteractiveCarViewer({
     windowTint,
     interiorColor,
     spoilerVisible,
+    bodyKit,
     lightingPreset,
     showToast,
   ]);
@@ -545,16 +573,48 @@ export function InteractiveCarViewer({
     }
   }, []);
 
-  const handleGlbUpload = (file: File | null) => {
-    if (!file) return;
-    if (customGlbUrl) URL.revokeObjectURL(customGlbUrl);
-    const url = URL.createObjectURL(file);
-    setCustomGlbUrl(url);
-    setCustomGlbName(file.name);
+  const handleModelFilesUpload = useCallback(
+    (fileList: FileList | File[] | null) => {
+      if (!fileList) return;
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+
+      const primary = selectPrimaryModelFile(files);
+      if (!primary) {
+        setModelStatus((prev) => ({
+          ...prev,
+          error: 'Select or drop a .glb or .gltf file (include companion .bin and texture files for multi-file .gltf bundles).',
+        }));
+        return;
+      }
+
+      setCustomModelRequest({
+        primaryFile: primary,
+        files,
+        displayName: primary.name,
+        nonce: Date.now(),
+      });
+      setExplodeIntensity(0);
+      setSelectedId(null);
+      setHovered(null);
+      setCinematicOrbit(false);
+      showToast(`Loading ${primary.name}`);
+    },
+    [showToast]
+  );
+
+  const handleRestoreDemoRig = useCallback(() => {
+    setCustomModelRequest(null);
     setExplodeIntensity(0);
     setSelectedId(null);
     setHovered(null);
-  };
+    setCameraRequest((prev) => ({
+      position: CAMERA_PRESETS.studio.position,
+      target: CAMERA_PRESETS.studio.target,
+      nonce: prev.nonce + 1,
+    }));
+    showToast('Restored built-in procedural rig');
+  }, [showToast]);
 
   const hoveredInfo = useMemo(() => {
     if (!hovered) return null;
@@ -583,25 +643,43 @@ export function InteractiveCarViewer({
 
   const modeLabel =
     modelStatus.mode === 'external-glb-mapped'
-      ? `GLB Raycast · ${modelStatus.mappedCount} mapped`
+      ? `External ${modelStatus.diagnostics?.format.toUpperCase() ?? 'GLB'} · ${modelStatus.mappedCount} mapped`
       : modelStatus.mode === 'external-glb-fallback'
-        ? 'Hotspot Fallback · Unmapped GLB'
+        ? `External ${modelStatus.diagnostics?.format.toUpperCase() ?? 'GLB'} · Hotspot Mode`
         : modelStatus.mode === 'hotspot-fallback'
-          ? 'Hotspot Fallback Mode'
-          : '32-Mesh Raycast Active';
+          ? 'Procedural Demo · Hotspot Mode'
+          : 'Procedural Demo Rig · 32 Parts';
 
   const isFallbackView = force2DFallback || contextLost;
   const explodeSupported = modelStatus.supportsExplodedView && !isFallbackView;
-  // Paint works on ALL 7 showroom silhouettes AND any uploaded GLB exposing named paint meshes
+  // Paint works on all showroom silhouettes AND any uploaded GLB/GLTF exposing named paint meshes
   const paintSupported =
     !isFallbackView &&
-    (!customGlbUrl || (modelStatus.glbPaintMeshCount ?? 0) > 0);
-  // Trim/wheel/caliper/tint/spoiler work on all procedural showroom silhouettes
-  const trimCustomizationSupported = !isFallbackView && !customGlbUrl;
+    (!customModelRequest || (modelStatus.glbPaintMeshCount ?? 0) > 0);
+  // Trim/wheel/caliper/tint/spoiler/body-kit work on all built-in procedural silhouettes
+  const trimCustomizationSupported = !isFallbackView && !customModelRequest;
 
   return (
     <div
       ref={containerRef}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault();
+          if (!isDraggingFiles) setIsDraggingFiles(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsDraggingFiles(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+          e.preventDefault();
+          setIsDraggingFiles(false);
+          handleModelFilesUpload(e.dataTransfer.files);
+        }
+      }}
       className={`relative w-full overflow-hidden bg-[#050507] text-white ${
         embedded
           ? 'h-[min(78vh,740px)] rounded-xl border border-white/10'
@@ -611,13 +689,29 @@ export function InteractiveCarViewer({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".glb,.gltf"
+        multiple
+        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp"
         className="hidden"
         onChange={(e) => {
-          handleGlbUpload(e.target.files?.[0] ?? null);
+          handleModelFilesUpload(e.target.files);
           e.target.value = '';
         }}
       />
+
+      {isDraggingFiles && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-[#05070a]/88 p-6">
+          <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-[#00F0FF] bg-[#08131a]/95 px-8 py-10 text-center">
+            <Upload className="h-9 w-9 text-[#00F0FF]" />
+            <div className="font-display text-lg font-semibold text-white">
+              Drop 3D Vehicle Model
+            </div>
+            <p className="text-xs leading-relaxed text-white/65">
+              Supports single-file <span className="font-mono-tech text-[#00F0FF]">.glb</span> (including Draco/Meshopt) or multi-file{' '}
+              <span className="font-mono-tech text-[#00F0FF]">.gltf</span> bundles dropped together with <span className="font-mono-tech">.bin</span> and texture images.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ═══════════════ 3D CANVAS (touch-none prevents accidental page scroll) ═══════════════ */}
       {isFallbackView ? (
@@ -737,15 +831,17 @@ export function InteractiveCarViewer({
                 windowTint={windowTint}
                 interiorColor={interiorColor}
                 spoilerVisible={spoilerVisible}
+                bodyKit={bodyKit}
                 lightingPreset={lightingPreset}
                 cutawayMode={cutawayMode}
                 panelsOpen={panelsOpen}
                 explodeIntensity={explodeIntensity}
                 partVisibility={partVisibility}
                 showLabels={showLabels}
+                cinematicOrbit={cinematicOrbit}
                 isSoftwareGl={webglProbe.isSoftwareGl}
                 lowPerformanceMode={lowPerformanceMode}
-                customGlbUrl={customGlbUrl}
+                customModelRequest={customModelRequest}
                 cameraRequest={cameraRequest}
                 hoveredId={hovered?.componentId ?? null}
                 selectedId={selectedId}
@@ -772,8 +868,10 @@ export function InteractiveCarViewer({
                 className="h-full bg-[#00F0FF] transition-all duration-150"
               />
             </div>
-            {customGlbName && (
-              <div className="font-mono-tech text-xs text-white/50">{customGlbName}</div>
+            {customModelRequest?.displayName && (
+              <div className="font-mono-tech text-xs text-white/50">
+                {customModelRequest.displayName}
+              </div>
             )}
           </div>
         </div>
@@ -869,10 +967,10 @@ export function InteractiveCarViewer({
                   setShowStudioPanel((p) => !p);
                   setShowExplodeControls(false);
                 }}
-                className={`flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-medium whitespace-nowrap backdrop-blur-md transition-colors ${
+                className={`flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors ${
                   showStudioPanel
                     ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
-                    : 'border-white/14 bg-[#0d0f14]/82 text-white/90 hover:border-white/30'
+                    : 'border-white/14 bg-[#0d0f14]/94 text-white/90 hover:border-white/30'
                 }`}
               >
                 <span
@@ -880,6 +978,25 @@ export function InteractiveCarViewer({
                   className="h-3 w-3 shrink-0 rounded-full border border-white/40"
                 />
                 <span className="hidden sm:inline">Paint &amp; Style</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCinematicOrbit((p) => {
+                    showToast(p ? 'Cinematic orbit paused' : 'Cinematic orbit enabled');
+                    return !p;
+                  });
+                }}
+                title="Toggle cinematic auto-orbit camera (O)"
+                className={`hidden h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors md:flex ${
+                  cinematicOrbit
+                    ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                    : 'border-white/14 bg-[#0d0f14]/94 text-white/88 hover:border-white/30'
+                }`}
+              >
+                <Orbit className="h-3.5 w-3.5" />
+                <span>Orbit</span>
               </button>
 
               <button
@@ -1037,7 +1154,7 @@ export function InteractiveCarViewer({
 
       {/* ═══════════════ 3D CONFIGURATOR & STUDIO POPOVER ═══════════════ */}
       {showStudioPanel && !isFallbackView && (
-        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[76vh] w-[min(340px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0b0d12]/88 p-4 shadow-2xl backdrop-blur-xl sm:right-5 sm:top-20">
+        <div className="animate-fade-fast fixed right-3 top-16 z-30 max-h-[76vh] w-[min(340px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-white/14 bg-[#0b0d12]/96 p-4 shadow-2xl sm:right-5 sm:top-20">
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2">
               {studioTab === 'configurator' ? (
@@ -1091,9 +1208,9 @@ export function InteractiveCarViewer({
                 </div>
               )}
 
-              {paintSupported && customGlbUrl && (
-                <div className="rounded-lg border border-[#00F0FF]/30 bg-[#08161b]/90 p-2.5 text-[11px] leading-relaxed text-[#b8f7ff]">
-                  Matched {modelStatus.glbPaintMeshCount} paintable material(s) in your uploaded GLB. Trim, wheels, and spoiler toggles apply to built-in showroom cars only.
+              {paintSupported && customModelRequest && (
+                <div className="rounded-lg border border-[#00F0FF]/30 bg-[#08161b]/95 p-2.5 text-[11px] leading-relaxed text-[#b8f7ff]">
+                  Matched {modelStatus.glbPaintMeshCount} paintable material(s) in your uploaded {modelStatus.diagnostics?.format.toUpperCase() ?? 'GLB'}. Trim, wheels, body kit, and spoiler toggles apply to built-in procedural rigs only.
                 </div>
               )}
 
@@ -1338,6 +1455,36 @@ export function InteractiveCarViewer({
                 </div>
               </div>
 
+              {/* Exterior Aero Body Kit Selector */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-white/60">Exterior Body Kit</span>
+                  <span className="text-[10px] text-white/45">
+                    {BODY_KIT_OPTIONS.find((b) => b.id === bodyKit)?.desc}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {BODY_KIT_OPTIONS.map((bk) => (
+                    <button
+                      key={bk.id}
+                      type="button"
+                      disabled={!trimCustomizationSupported}
+                      onClick={() => {
+                        setBodyKit(bk.id);
+                        showToast(`Body kit: ${bk.label}`);
+                      }}
+                      className={`min-h-[34px] rounded-md border px-2 text-[11px] font-medium transition-colors ${
+                        bodyKit === bk.id
+                          ? 'border-[#00F0FF] bg-[#00F0FF]/18 text-[#00F0FF]'
+                          : 'border-white/12 text-white/70 hover:border-white/30'
+                      } disabled:cursor-not-allowed disabled:opacity-40`}
+                    >
+                      {bk.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Rear Aero Wing Toggle */}
               <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
                 <div>
@@ -1537,7 +1684,7 @@ export function InteractiveCarViewer({
 
       {/* Subtle Live Toast Feedback (color changes / saved build) */}
       {statusToast && (
-        <div className="animate-fade-fast pointer-events-none fixed left-1/2 top-20 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#00F0FF]/40 bg-[#0b0e14]/90 px-3.5 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md">
+        <div className="animate-fade-fast pointer-events-none fixed left-1/2 top-20 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#00F0FF]/40 bg-[#0b0e14]/96 px-3.5 py-2 text-xs font-medium text-white shadow-xl">
           <span
             style={{ backgroundColor: activePaintHex }}
             className="h-2.5 w-2.5 rounded-full border border-white/40"
@@ -1546,9 +1693,59 @@ export function InteractiveCarViewer({
         </div>
       )}
 
+      {/* External GLB / GLTF Model Diagnostics Card */}
+      {customModelRequest && modelStatus.diagnostics && !isFallbackView && !showStudioPanel && !partDrawerOpen && (
+        <div className="fixed left-3 top-16 z-20 w-[min(278px,calc(100vw-1.5rem))] rounded-xl border border-[#00F0FF]/30 bg-[#0a0f15]/95 p-3 text-[11px] text-white/80 shadow-xl sm:left-5 sm:top-20">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <div className="min-w-0">
+              <div className="truncate font-medium text-white">
+                {modelStatus.diagnostics.fileName}
+              </div>
+              <div className="font-mono-tech text-[10px] uppercase text-[#00F0FF]">
+                {modelStatus.diagnostics.format} · {modelStatus.diagnostics.dimensionsMeters.join('×')}m
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRestoreDemoRig}
+              className="shrink-0 rounded border border-white/15 px-2 py-1 text-[10px] text-white/75 hover:border-[#FF9D42] hover:text-[#FF9D42]"
+            >
+              Restore
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+            <div className="rounded bg-white/[0.04] px-1.5 py-1">
+              <div className="font-mono-tech text-xs font-semibold text-white">
+                {modelStatus.diagnostics.meshCount}
+              </div>
+              <div className="text-[9px] text-white/45">Meshes</div>
+            </div>
+            <div className="rounded bg-white/[0.04] px-1.5 py-1">
+              <div className="font-mono-tech text-xs font-semibold text-white">
+                {modelStatus.diagnostics.triangleCount >= 1000
+                  ? `${(modelStatus.diagnostics.triangleCount / 1000).toFixed(1)}k`
+                  : modelStatus.diagnostics.triangleCount}
+              </div>
+              <div className="text-[9px] text-white/45">Tris</div>
+            </div>
+            <div className="rounded bg-white/[0.04] px-1.5 py-1">
+              <div className="font-mono-tech text-xs font-semibold text-white">
+                {modelStatus.mappedCount}
+              </div>
+              <div className="text-[9px] text-white/45">Mapped</div>
+            </div>
+          </div>
+          {modelStatus.diagnostics.missingTextures.length > 0 && (
+            <div className="mt-2 rounded border border-[#FF6B00]/35 bg-[#1a1009] px-2 py-1.5 text-[10px] leading-snug text-[#ffd2b5]">
+              Missing textures: {modelStatus.diagnostics.missingTextures.join(', ')}. Drop companion files with your .gltf.
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Hotspot Fallback Banner */}
-      {modelStatus.mode.includes('fallback') && !isFallbackView && (
-        <div className="pointer-events-none fixed left-3 top-16 z-20 max-w-xs rounded-lg border border-[#FF9D42]/30 bg-[#18120c]/88 px-3.5 py-2 text-xs leading-relaxed text-[#ffd7b0] backdrop-blur-md sm:left-5 sm:top-20">
+      {modelStatus.mode.includes('fallback') && !customModelRequest && !isFallbackView && (
+        <div className="pointer-events-none fixed left-3 top-16 z-20 max-w-xs rounded-lg border border-[#FF9D42]/30 bg-[#18120c]/95 px-3.5 py-2 text-xs leading-relaxed text-[#ffd7b0] sm:left-5 sm:top-20">
           Showing calibrated{' '}
           <strong className="font-semibold text-white">hotspot anchors</strong> for
           inspection. Paint &amp; finish controls remain live.
@@ -1557,7 +1754,7 @@ export function InteractiveCarViewer({
 
       {/* Error Toast */}
       {modelStatus.error && (
-        <div className="fixed left-1/2 top-20 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-[#FF6B00]/40 bg-[#1c100a]/95 px-4 py-2 text-xs text-[#ffd2b5] backdrop-blur-md">
+        <div className="fixed left-1/2 top-20 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-[#FF6B00]/40 bg-[#1c100a]/96 px-4 py-2 text-xs text-[#ffd2b5]">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF6B00]" />
           <span>{modelStatus.error}</span>
           <button
@@ -1732,7 +1929,7 @@ export function InteractiveCarViewer({
             )}
           </button>
 
-          <div className="flex w-full flex-col gap-2.5 rounded-xl border border-white/14 bg-[#0b0d12]/84 px-3 py-2.5 shadow-2xl backdrop-blur-xl md:flex-row md:items-center md:justify-between md:gap-3 md:px-4">
+          <div className="flex w-full flex-col gap-2.5 rounded-xl border border-white/14 bg-[#0b0d12]/95 px-3 py-2.5 shadow-2xl md:flex-row md:items-center md:justify-between md:gap-3 md:px-4">
             {/* Scrollable touch-friendly Camera View Presets */}
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5 md:pb-0">
               {(Object.keys(CAMERA_PRESETS) as CameraViewPreset[]).map((key) => (
@@ -1823,13 +2020,10 @@ export function InteractiveCarViewer({
                   <Sliders className="h-3.5 w-3.5" />
                   <span className="font-mono-tech text-[11px]">{activePaintHex.toUpperCase()}</span>
                 </button>
-                {customGlbUrl && (
+                {customModelRequest && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setCustomGlbUrl(null);
-                      setCustomGlbName(null);
-                    }}
+                    onClick={handleRestoreDemoRig}
                     className="text-[11px] text-[#FF9D42] underline-offset-2 hover:underline whitespace-nowrap"
                   >
                     Restore Demo
@@ -1838,6 +2032,7 @@ export function InteractiveCarViewer({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  title="Upload .glb or multi-file .gltf bundle (.bin + textures)"
                   className="flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-white/88 whitespace-nowrap transition-colors hover:border-[#00F0FF]/60 hover:text-[#00F0FF]"
                 >
                   <Upload className="h-3.5 w-3.5" />

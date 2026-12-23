@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type {
+  BodyKitType,
   ComponentId,
   PaintFinish,
   PartVisibilityState,
@@ -36,6 +37,8 @@ export interface BuiltCarRig {
   spoilerGroup: THREE.Group;
   /** Swap wheel rim design live without rebuilding geometry */
   setWheelStyle: (style: WheelStyleType) => void;
+  /** Toggle exterior aero body-kit assemblies (stock / aero-carbon / track-pack) */
+  setBodyKit: (kit: BodyKitType) => void;
   /** Pivot groups for opening hood & doors */
   bonnetPivot: THREE.Group;
   engineCoverPivot: THREE.Group;
@@ -863,6 +866,85 @@ export function buildDemoCar(
   }
   registerExplode(spoilerGroup, [0, 0.96, -0.92], 'exterior');
 
+  // ══════════════════ 10B. BODY-KIT AERO ASSEMBLIES (Aero Carbon & Track Pack) ══════════════════
+  const aeroCarbonKitGroup = new THREE.Group();
+  aeroCarbonKitGroup.name = 'bodykit_aero_carbon';
+  aeroCarbonKitGroup.visible = false;
+
+  // Extended carbon front splitter blade
+  const aeroSplitterGeo = trackGeo(new THREE.BoxGeometry(1.94, 0.028, 0.38));
+  const aeroSplitter = registerMesh(new THREE.Mesh(aeroSplitterGeo, carbonMat), 'front_bumper');
+  aeroSplitter.position.set(0, 0.165 + yLift * 0.4, 2.27);
+  aeroCarbonKitGroup.add(aeroSplitter);
+
+  // Extended carbon side aero skirts (left & right)
+  for (const side of [-1, 1]) {
+    const skirtGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.032, 1.98));
+    const skirt = registerMesh(new THREE.Mesh(skirtGeo, carbonMat), 'doors');
+    skirt.position.set(side * 0.94, 0.175 + yLift * 0.4, 0.02);
+    aeroCarbonKitGroup.add(skirt);
+
+    const rearSkirtFinGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.14, 0.22));
+    const rearSkirtFin = registerMesh(new THREE.Mesh(rearSkirtFinGeo, carbonMat), 'doors');
+    rearSkirtFin.position.set(side * 1.0, 0.24 + yLift * 0.4, -0.84);
+    aeroCarbonKitGroup.add(rearSkirtFin);
+  }
+
+  // Aggressive rear diffuser strakes
+  for (const dx of [-0.62, -0.34, 0, 0.34, 0.62]) {
+    const strakeGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.15, 0.36));
+    const strake = registerMesh(new THREE.Mesh(strakeGeo, carbonMat), 'rear_diffuser');
+    strake.position.set(dx, 0.23 + yLift * 0.4, -2.14);
+    strake.rotation.x = 0.2;
+    aeroCarbonKitGroup.add(strake);
+  }
+  registerExplode(aeroCarbonKitGroup, [0, -0.22, -0.4], 'exterior');
+
+  const trackPackKitGroup = new THREE.Group();
+  trackPackKitGroup.name = 'bodykit_track_pack';
+  trackPackKitGroup.visible = false;
+
+  // Front twin dive-plane canards + wider splitter endplates
+  for (const side of [-1, 1]) {
+    const upperCanardGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.022, 0.34));
+    const upperCanard = registerMesh(new THREE.Mesh(upperCanardGeo, carbonMat), 'front_bumper');
+    upperCanard.position.set(side * 0.96, 0.43 + yLift * 0.45, 2.02);
+    upperCanard.rotation.z = side * 0.24;
+    upperCanard.rotation.y = side * 0.22;
+    trackPackKitGroup.add(upperCanard);
+
+    const splitterPlateGeo = trackGeo(new THREE.BoxGeometry(0.028, 0.16, 0.36));
+    const splitterPlate = registerMesh(new THREE.Mesh(splitterPlateGeo, carbonMat), 'front_bumper');
+    splitterPlate.position.set(side * 0.97, 0.24 + yLift * 0.4, 2.26);
+    trackPackKitGroup.add(splitterPlate);
+
+    // Wide rear track aero winglet blades
+    const sideBladeGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.024, 1.05));
+    const sideBlade = registerMesh(new THREE.Mesh(sideBladeGeo, carbonMat), 'doors');
+    sideBlade.position.set(side * 1.02, 0.2 + yLift * 0.4, -0.15);
+    trackPackKitGroup.add(sideBlade);
+
+    // Aggressive rear wing endplate extensions
+    const extEpGeo = trackGeo(new THREE.BoxGeometry(0.032, 0.28, 0.52));
+    const extEp = registerMesh(new THREE.Mesh(extEpGeo, carbonMat), 'spoiler');
+    extEp.position.set(side * 0.99, 1.08, -2.14);
+    trackPackKitGroup.add(extEp);
+  }
+
+  // Track Pack upper Gurney flap + wider carbon wing bar
+  const trackWingGeo = trackGeo(new THREE.BoxGeometry(1.98, 0.035, 0.42));
+  const trackWing = registerMesh(new THREE.Mesh(trackWingGeo, carbonMat), 'spoiler');
+  trackWing.position.set(0, 1.13, -2.15);
+  trackWing.rotation.x = 0.18;
+  trackPackKitGroup.add(trackWing);
+
+  const gurneyGeo = trackGeo(new THREE.BoxGeometry(1.96, 0.055, 0.024));
+  const gurney = registerMesh(new THREE.Mesh(gurneyGeo, carbonMat), 'spoiler');
+  gurney.position.set(0, 1.175, -2.35);
+  trackPackKitGroup.add(gurney);
+
+  registerExplode(trackPackKitGroup, [0, 0.85, -0.78], 'exterior');
+
   // ══════════════════ 11. WHEELS, TYRES, BRAKES, SUSPENSION, SHOCKS (Separately Exploded!) ══════════════════
   const wheelConfigs = [
     { id: 'fl', x: -0.88, z: frontZ, outerR: isTall ? 0.42 : 0.35, innerR: isTall ? 0.29 : 0.255, width: 0.28, side: -1 },
@@ -1270,6 +1352,10 @@ export function buildDemoCar(
           grp.visible = show;
         });
       });
+    },
+    setBodyKit: (kit: BodyKitType) => {
+      aeroCarbonKitGroup.visible = kit === 'aero-carbon' || kit === 'track-pack';
+      trackPackKitGroup.visible = kit === 'track-pack';
     },
     bonnetPivot,
     engineCoverPivot,

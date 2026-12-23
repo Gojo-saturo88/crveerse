@@ -5,9 +5,15 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { CAR_COMPONENTS, COMPONENT_LIST } from '../../data/components';
 import { buildDemoCar, type BuiltCarRig } from '../../three/buildDemoCar';
-import { loadVehicleGltf, type LoadedModelResult } from '../../three/modelLoader';
+import {
+  loadVehicleAsset,
+  type CustomModelRequest,
+  type LoadedModelDiagnostics,
+  type LoadedModelResult,
+} from '../../three/modelLoader';
 import { createProceduralTextures } from '../../three/proceduralTextures';
 import type {
+  BodyKitType,
   CameraViewPreset,
   ComponentId,
   InteriorColorType,
@@ -139,6 +145,28 @@ const LIGHTING_CONFIGS: Record<
     envIntensity: 1.25,
     shadowOpacity: 0.85,
   },
+  'obsidian-spotlight': {
+    bg: '#050608',
+    fogColor: '#050608',
+    floorColor: '#090b10',
+    floorRoughness: 0.28,
+    floorMetalness: 0.65,
+    ringColor: '#00F0FF',
+    ringOpacity: 0.22,
+    accentRingColor: '#FF6B00',
+    hemiSky: '#b7d5f6',
+    hemiGround: '#111014',
+    hemiIntensity: 0.55,
+    keyColor: '#f5fbff',
+    keyIntensity: 2.35,
+    keyPos: [0, 10.5, 1.5],
+    fillColor: '#7be8f6',
+    fillIntensity: 1.05,
+    rimColor: '#ffb380',
+    rimIntensity: 1.55,
+    envIntensity: 1.4,
+    shadowOpacity: 0.92,
+  },
   'neutral-engineering': {
     bg: '#dfe3e8',
     fogColor: '#dfe3e8',
@@ -230,6 +258,7 @@ export interface SceneModelStatus {
   loading: boolean;
   progress: number;
   error: string | null;
+  diagnostics?: LoadedModelDiagnostics | null;
 }
 
 interface CarSceneProps {
@@ -243,15 +272,17 @@ interface CarSceneProps {
   windowTint: WindowTintType;
   interiorColor: InteriorColorType;
   spoilerVisible: boolean;
+  bodyKit: BodyKitType;
   lightingPreset: StudioLightingPreset;
   cutawayMode: boolean;
   panelsOpen: boolean;
   explodeIntensity: number; // 0 to 1
   partVisibility: PartVisibilityState;
   showLabels: boolean;
+  cinematicOrbit: boolean;
   isSoftwareGl: boolean;
   lowPerformanceMode: boolean;
-  customGlbUrl: string | null;
+  customModelRequest: CustomModelRequest | null;
   cameraRequest: CameraTargetRequest;
   hoveredId: ComponentId | null;
   selectedId: ComponentId | null;
@@ -275,15 +306,17 @@ export function CarScene({
   windowTint,
   interiorColor,
   spoilerVisible,
+  bodyKit,
   lightingPreset,
   cutawayMode,
   panelsOpen,
   explodeIntensity,
   partVisibility,
   showLabels,
+  cinematicOrbit,
   isSoftwareGl,
   lowPerformanceMode,
-  customGlbUrl,
+  customModelRequest,
   cameraRequest,
   hoveredId,
   selectedId,
@@ -321,7 +354,7 @@ export function CarScene({
     return () => textures.dispose();
   }, [textures]);
 
-  const isFallbackDemo = vehicle.model3d.mode === 'hotspot-fallback' && !customGlbUrl;
+  const isFallbackDemo = vehicle.model3d.mode === 'hotspot-fallback' && !customModelRequest;
   const demoRig = useMemo<BuiltCarRig>(() => {
     return buildDemoCar(textures, finish, {
       silhouetteStyle: vehicle.model3d.silhouetteStyle,
@@ -337,7 +370,7 @@ export function CarScene({
 
   const glbPaintMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
 
-  // Sync dynamic paint finish & surface type on demoRig (works on ALL 7 showroom vehicles!)
+  // Sync dynamic paint finish & surface type on demoRig (works on all showroom vehicles)
   useEffect(() => {
     const activeHex = customPaintHex ?? finish.hex;
     const mat = demoRig.paintMaterial;
@@ -443,6 +476,11 @@ export function CarScene({
     demoRig.spoilerGroup.visible = spoilerVisible;
   }, [demoRig, spoilerVisible, externalModel]);
 
+  useEffect(() => {
+    if (externalModel) return;
+    demoRig.setBodyKit(bodyKit);
+  }, [demoRig, bodyKit, externalModel]);
+
   // Sync category visibility toggles
   useEffect(() => {
     (Object.keys(partVisibility) as Array<keyof PartVisibilityState>).forEach((key) => {
@@ -453,13 +491,14 @@ export function CarScene({
     });
   }, [demoRig, partVisibility]);
 
-  // Load optional custom GLB / GLTF via reusable pipeline
+  // Load optional custom GLB / multi-file GLTF via upgraded CARVERSE 3.0 pipeline
   useEffect(() => {
-    if (!customGlbUrl) {
+    if (!customModelRequest) {
       setExternalModel((prev) => {
         prev?.dispose();
         return null;
       });
+      glbPaintMatsRef.current = [];
       if (vehicle.model3d.mode === 'hotspot-fallback') {
         onModelStatus({
           mode: 'hotspot-fallback',
@@ -468,6 +507,7 @@ export function CarScene({
           loading: false,
           progress: 100,
           error: null,
+          diagnostics: null,
         });
       } else {
         onModelStatus({
@@ -477,6 +517,7 @@ export function CarScene({
           loading: false,
           progress: 100,
           error: null,
+          diagnostics: null,
         });
       }
       return;
@@ -492,9 +533,10 @@ export function CarScene({
       loading: true,
       progress: 0,
       error: null,
+      diagnostics: null,
     });
 
-    loadVehicleGltf(customGlbUrl, {
+    loadVehicleAsset(customModelRequest, {
       maxAnisotropy: Math.min(maxAniso, 8),
       signal: controller.signal,
       onProgress: (percent) => {
@@ -505,6 +547,7 @@ export function CarScene({
           loading: true,
           progress: percent,
           error: null,
+          diagnostics: null,
         });
       },
     })
@@ -538,6 +581,14 @@ export function CarScene({
           prev?.dispose();
           return result;
         });
+
+        // Smoothly auto-frame camera to normalized model bounding box
+        activeTransitionRef.current = {
+          position: result.autoFramePosition,
+          target: result.autoFrameTarget,
+          active: true,
+        };
+
         onModelStatus({
           mode: result.mappedCount > 0 ? 'external-glb-mapped' : 'external-glb-fallback',
           mappedCount: result.mappedCount,
@@ -546,25 +597,31 @@ export function CarScene({
           loading: false,
           progress: 100,
           error: null,
+          diagnostics: result.diagnostics,
         });
       })
       .catch((err) => {
         if (err?.name === 'AbortError') return;
         setExternalModel(null);
+        glbPaintMatsRef.current = [];
         onModelStatus({
           mode: vehicle.model3d.mode,
           mappedCount: demoRig.componentMeshMap.size,
           supportsExplodedView: vehicle.model3d.mode === 'procedural-multi-mesh',
           loading: false,
           progress: 0,
-          error: 'Could not load that GLB/GLTF file. Showing default vehicle model instead.',
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Could not load that GLB/GLTF model. Showing default vehicle rig instead.',
+          diagnostics: null,
         });
       });
 
     return () => {
       controller.abort();
     };
-  }, [customGlbUrl, vehicle.model3d.mode, demoRig, gl, onModelStatus]);
+  }, [customModelRequest, vehicle.model3d.mode, demoRig, gl, onModelStatus]);
 
   const activeMeshMap = externalModel ? externalModel.componentMeshMap : demoRig.componentMeshMap;
   const activeInteractiveMeshes = externalModel
@@ -859,7 +916,9 @@ export function CarScene({
     );
   }, [isHotspotMode, showLabels, cutawayMode, explodeIntensity, vehicle.model3d.fallbackHotspotIds]);
 
-  const isLightStudio = lightingPreset !== 'dark-cinematic';
+  const isLightStudio =
+    lightingPreset === 'neutral-engineering' || lightingPreset === 'daylight-studio';
+  const isSpotlightStudio = lightingPreset === 'obsidian-spotlight';
 
   return (
     <>
@@ -895,6 +954,17 @@ export function CarScene({
         intensity={lightCfg.rimIntensity}
         color={lightCfg.rimColor}
       />
+      {isSpotlightStudio && !lowPerformanceMode && (
+        <spotLight
+          position={[0, 8.8, 0.4]}
+          angle={0.46}
+          penumbra={0.68}
+          intensity={38}
+          distance={20}
+          decay={1.8}
+          color="#f2fbff"
+        />
+      )}
 
       {/* Procedural softbox reflections tuned per preset (zero external HDR 404s) */}
       <Environment
@@ -1031,6 +1101,8 @@ export function CarScene({
         makeDefault
         enableDamping={!isSoftwareGl && !lowPerformanceMode}
         dampingFactor={0.06}
+        autoRotate={cinematicOrbit && !isSoftwareGl && !lowPerformanceMode}
+        autoRotateSpeed={0.9}
         minDistance={0.55}
         maxDistance={15}
         maxPolarAngle={Math.PI / 2 - 0.03}
